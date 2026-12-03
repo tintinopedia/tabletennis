@@ -42,45 +42,6 @@ export default function Home() {
 
   return (
     <div className="space-y-6 pt-6">
-      {/* Profile hero */}
-      <section className="court-bg relative overflow-hidden rounded-3xl">
-        <span aria-hidden className="pointer-events-none absolute -right-24 top-0 h-[140%] w-px rotate-[35deg] bg-gradient-to-b from-transparent via-[#3ddbe6]/60 to-transparent" />
-        <div className="relative grid md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.5fr)]">
-          <div className="relative h-[300px] sm:h-[380px] md:h-auto md:min-h-[420px]">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/brand/tintin-player.jpg"
-              alt="Tintin"
-              className="absolute inset-0 h-full w-full object-cover object-[50%_20%] [mask-image:linear-gradient(to_bottom,black_70%,transparent)] md:[mask-image:linear-gradient(to_right,black_72%,transparent)]"
-            />
-          </div>
-          <div className="relative -mt-14 p-4 sm:p-6 md:mt-0 md:py-8 md:pl-0 md:pr-8">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#7fe6ee]">Player profile</p>
-            <h1 className="font-display text-5xl font-bold uppercase leading-none sm:text-6xl">Tintin</h1>
-            <p className="mt-2 text-sm text-ink-2">
-              {age.years} years old · Table tennis, chess{shownActs.length ? `, ${shownActs.map((a) => a.name.toLowerCase()).join(", ")}` : ""}
-            </p>
-            <dl className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <Fact k="Achievements" v={String(achievements.length)} />
-              <Fact k="TT sessions" v={ready ? String(tt.sessions) : "-"} />
-              <Fact k="Chess practice" v={String(chess.done)} />
-              <Fact k={rapid ? "Chess.com rapid" : "Activities"} v={rapid ? String(rapid) : String(2 + shownActs.length)} />
-            </dl>
-            {achievements[0] && (
-              <div className="mt-4 rounded-2xl border border-[#3ddbe6]/40 bg-paper/55 p-4 shadow-[0_0_24px_rgba(61,219,230,0.15)]">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#7fe6ee]">Latest achievement</p>
-                <p className="mt-1 font-semibold">
-                  {achievements[0].title} {achievements[0].result && <span className="ml-1 rounded-full bg-ball/15 px-2 py-0.5 text-xs text-ball">{achievements[0].result}</span>}
-                </p>
-                <p className="text-xs text-muted">
-                  {activityName(achievements[0].activity, acts)} · {fmtDate(achievements[0].date, { day: "numeric", month: "short", year: "numeric" })}
-                </p>
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
-
       {/* Activities */}
       <section className="grid gap-4 md:grid-cols-2">
         <ActivityCard

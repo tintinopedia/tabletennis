@@ -5,6 +5,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { Toast, useToast } from "@/components/ui";
 import { BlockList, PracticeUpdate, fmtSlot, AREA_CLS } from "@/components/chess/Blocks";
 import { ChessComPanel, useChessCom } from "@/components/chess/ChessComPanel";
+import { ChessProfileCard } from "@/components/chess/ChessProfileCard";
 import { put, saveError } from "@/lib/store";
 import { fmtDate, todayIso } from "@/lib/analytics";
 import { courseProgress, describeBlock, schedule, useAbsences, useChessConfig, useClasses, useCourses, useGames, usePlan, useTournaments, type ChessClass } from "@/lib/chess";
@@ -52,6 +53,7 @@ export default function ChessPage() {
   return (
     <div className="space-y-6 pt-6">
       <Toast text={toast} />
+      <ChessProfileCard />
       <section className="court-bg relative overflow-hidden rounded-3xl p-5 sm:p-6">
         <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#7fe6ee]">Chess journal</p>
         <h1 className="font-display text-4xl font-bold uppercase leading-none sm:text-5xl">Tintin at the board</h1>

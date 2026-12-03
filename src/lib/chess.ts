@@ -51,7 +51,7 @@ export const DEFAULT_CONFIG: ChessConfig = {
   openingMinutes: 15,
   mainMinutes: 45,
 };
-export const DEFAULT_CHESSCOM: ChessComConfig = { username: "", months: 3, show: true };
+export const DEFAULT_CHESSCOM: ChessComConfig = { username: "tintinopedia", months: 3, show: true };
 
 /* ------------------------------ hooks ------------------------------ */
 function useRows<T>(c: Parameters<typeof subscribe>[0]) {
