@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useData } from "@/components/DataProvider";
 import { useAuth } from "@/components/AuthProvider";
 import { SponsorWall } from "@/components/sponsors/SponsorWall";
+import { WeekTimetable } from "@/components/timetable/WeekTimetable";
 import { useChessCom } from "@/components/chess/ChessComPanel";
 import { totals, fmtDate } from "@/lib/analytics";
 import { ageOf, useMatches, useProfile } from "@/lib/player";
@@ -167,6 +168,8 @@ export default function Home() {
           ))}
         </ol>
       </section>
+
+      <WeekTimetable />
 
       <SponsorWall />
     </div>
