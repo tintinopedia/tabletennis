@@ -9,5 +9,8 @@
 - When a change adds a new Firestore collection, add its rule to `firestore.rules` in the same commit, so the rules are live before or with the code.
 - To undo a bad release: Vercel > Deployments > Instant Rollback, or revert the commit on `main`.
 
-## One-time setup for the rules Action
-Secret `FIREBASE_SERVICE_ACCOUNT` (GitHub > Settings > Secrets and variables > Actions) holds the JSON key of a Google Cloud service account in project `tintinopedia` with the roles **Firebase Rules Admin** and **Service Usage Consumer**.
+## One-time setup for the rules Action (keyless)
+Service-account keys are blocked by the organisation policy, so the Action uses Workload Identity Federation:
+- Service account `github-rules-deploy@tintinopedia.iam.gserviceaccount.com` with roles **Firebase Rules Admin** and **Service Usage Consumer**.
+- Workload identity pool `github`, OIDC provider `tabletennis`, trusting only repo `tintinopedia/tabletennis` on `refs/heads/main`; the pool may impersonate the service account (`roles/iam.workloadIdentityUser`).
+- Repository variable `GCP_WIF_PROVIDER` (GitHub > Settings > Secrets and variables > Actions > Variables) = `projects/<project number>/locations/global/workloadIdentityPools/github/providers/tabletennis`.
