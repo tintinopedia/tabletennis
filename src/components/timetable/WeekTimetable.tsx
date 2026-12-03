@@ -19,11 +19,13 @@ type Feed = { configured: boolean; events?: TTEvent[]; error?: string };
 
 /** Home: this week's timetable, calendar style. Synced from Google Calendar when the feed is set, else the timetable sheet. */
 export function WeekTimetable() {
-  const week = useMemo(() => weekStartIst(), []);
+  const thisWeek = useMemo(() => weekStartIst(), []);
+  const [week, setWeek] = useState(thisWeek);
   const [feed, setFeed] = useState<Feed | null>(null);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     let live = true;
+    setFeed(null);
     fetch(`/api/timetable?week=${week}`)
       .then((r) => r.json())
       .then((j: Feed) => live && setFeed(j))
@@ -58,9 +60,24 @@ export function WeekTimetable() {
           <h2 id="timetable-title" className="font-display text-2xl font-bold uppercase tracking-wide">
             Time table
           </h2>
-          <p className="text-sm text-ink-2">This week, {range}</p>
+          <p className="text-sm text-ink-2">
+            {week === thisWeek ? "This week" : week < thisWeek ? "Past week" : "Upcoming week"}, {range}
+          </p>
         </div>
-        <p className="text-xs text-muted">{feed === null ? "Loading…" : synced ? "Synced with Google Calendar" : "From my weekly timetable"}</p>
+        <div className="flex flex-col items-end gap-1.5">
+          <div className="flex items-center gap-1">
+            <button className="btn btn-ghost !px-3 !py-1 text-sm" aria-label="Previous week" onClick={() => setWeek(addDaysIso(week, -7))}>
+              ‹
+            </button>
+            <button className="btn btn-ghost !px-3 !py-1 text-xs" disabled={week === thisWeek} onClick={() => setWeek(thisWeek)}>
+              This week
+            </button>
+            <button className="btn btn-ghost !px-3 !py-1 text-sm" aria-label="Next week" onClick={() => setWeek(addDaysIso(week, 7))}>
+              ›
+            </button>
+          </div>
+          <p className="text-xs text-muted">{feed === null ? "Loading…" : synced ? "Synced with Google Calendar" : "From my weekly timetable"}</p>
+        </div>
       </div>
       <div className="card p-3 sm:p-4">
         <div className="no-scrollbar overflow-x-auto">
