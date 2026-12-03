@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Gate } from "@/components/Gate";
+import { ChessTrainer } from "@/components/chess/ChessTrainer";
 import { useData } from "@/components/DataProvider";
 import { ItemPanel } from "@/components/ItemPanel";
 import type { Catalog, Day, Level } from "@/lib/plan";
@@ -11,8 +12,41 @@ import { saveSession, type SessionEntry, type ItemStatus, saveError } from "@/li
 export default function TrainPage() {
   return (
     <Gate title="Training log">
-      <Trainer />
+      <TrainTabs />
     </Gate>
+  );
+}
+
+const TRAIN_TABS = [
+  ["tt", "Table Tennis"],
+  ["chess", "Chess"],
+] as const;
+type TrainTab = (typeof TRAIN_TABS)[number][0];
+
+/** Training has two plans: the Table Tennis day-by-day plan and the Chess practice queue (?tab=chess) */
+function TrainTabs() {
+  const [tab, setTab] = useState<TrainTab>("tt");
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("tab") === "chess") setTab("chess");
+  }, []);
+  const pick = (t: TrainTab) => {
+    setTab(t);
+    const u = new URL(window.location.href);
+    if (t === "chess") u.searchParams.set("tab", "chess");
+    else u.searchParams.delete("tab");
+    window.history.replaceState(null, "", u.toString());
+  };
+  return (
+    <div className="space-y-6 pt-6">
+      <div className="flex w-fit gap-1 rounded-full border border-line bg-paper/90 p-1" role="tablist">
+        {TRAIN_TABS.map(([k, label]) => (
+          <button key={k} role="tab" aria-selected={tab === k} onClick={() => pick(k)} className={`rounded-full px-5 py-1.5 text-sm font-medium transition ${tab === k ? "bg-ink text-paper" : "text-ink-2 hover:text-ink"}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === "tt" ? <Trainer /> : <ChessTrainer />}
+    </div>
   );
 }
 
@@ -182,7 +216,7 @@ function Trainer() {
   const progress = Math.min(cur - 1, total) / Math.max(total, 1);
 
   return (
-    <div className="pt-6">
+    <div>
       {toast && (
         <div className="fixed inset-x-0 top-20 z-40 mx-auto w-fit rounded-full bg-good px-5 py-2.5 text-sm font-semibold text-paper shadow-lg" role="status">
           {toast}

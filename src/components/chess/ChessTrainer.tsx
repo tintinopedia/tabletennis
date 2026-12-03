@@ -1,0 +1,73 @@
+"use client";
+import Link from "next/link";
+import { useMemo } from "react";
+import { Toast, useToast } from "../ui";
+import { BlockList, PracticeUpdate, fmtSlot } from "./Blocks";
+import { schedule, useAbsences, useChessConfig, useCourses, usePlan } from "@/lib/chess";
+
+/** Training > Chess: the session due now (mark covered / partial / absent) and the next few sessions */
+export function ChessTrainer() {
+  const courses = useCourses();
+  const plan = usePlan();
+  const absences = useAbsences();
+  const { config, ready } = useChessConfig();
+  const [toast, showToast] = useToast();
+  const sched = useMemo(() => schedule(plan ?? [], absences ?? [], config), [plan, absences, config]);
+  if (!courses || !plan || !absences || !ready) return <p className="py-10 text-center text-muted">Loading the chess plan…</p>;
+  const pending = sched.filter((s) => s.status === "pending");
+  const current = pending[0];
+  const done = sched.filter((s) => s.status !== "pending").length;
+
+  return (
+    <div className="space-y-6">
+      <Toast text={toast} />
+      <section className="card p-5">
+        <div className="flex flex-wrap items-baseline gap-2">
+          <h2 className="font-display flex-1 text-2xl font-bold uppercase">{current?.due ? "Due now" : "Next practice"}</h2>
+          <Link href="/chess" className="text-sm font-medium text-[#8fbcf3] hover:underline">
+            Chess journal
+          </Link>
+        </div>
+        {current ? (
+          <>
+            <p className="text-sm text-muted">
+              Session #{current.seq} · {current.slotDate ? fmtSlot(current.slotDate) : "Add practice slots in Studio"} {current.slotTime && `· ${current.slotTime}`} · {done} done so far
+            </p>
+            <div className="mt-3">
+              <BlockList item={current} courses={courses} />
+            </div>
+            <PracticeUpdate key={current.id + current.slotDate} item={current} courses={courses} onDone={showToast} />
+          </>
+        ) : (
+          <p className="py-6 text-center text-sm text-muted">
+            No chess practice planned yet. Set it up in{" "}
+            <Link href="/studio?section=chess&tab=sessions" className="text-[#8fbcf3] hover:underline">
+              Studio
+            </Link>
+            .
+          </p>
+        )}
+      </section>
+
+      {pending.length > 1 && (
+        <section className="card p-5">
+          <h2 className="font-display text-2xl font-bold uppercase">Coming up</h2>
+          <p className="text-sm text-muted">A missed session moves to the next slot, so these dates can shift.</p>
+          <ol className="mt-3 divide-y divide-line">
+            {pending.slice(1, 7).map((s) => (
+              <li key={s.id} className="flex gap-3 py-3">
+                <span className="w-24 shrink-0 text-sm">
+                  <span className="block font-semibold">{fmtSlot(s.slotDate)}</span>
+                  <span className="text-xs text-muted">#{s.seq}</span>
+                </span>
+                <div className="min-w-0 flex-1">
+                  <BlockList item={s} courses={courses} />
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+    </div>
+  );
+}
