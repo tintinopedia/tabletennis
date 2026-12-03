@@ -290,9 +290,27 @@ export function kidChapters(): Chapter[] {
   ].map((t, i) => ({ id: `k${i + 1}`, title: `Chapter ${i + 1}: ${t}`, sections: [] }));
 }
 
+/* ----------------------------- London System ----------------------------- */
+/** Chessly The London System course chapters (shared 3 Dec 2026); one chapter per opening session */
+export function londonChapters(): Chapter[] {
+  return [
+    "Black's Best Setup (d5, e6, Nf6)",
+    "Black's c5 Setup (without e6)",
+    "Bonus Weapon vs ...c5",
+    "Black Plays Bf5 or Bg4",
+    "Black Plays Nc6 Early",
+    "Black's Weird 2nd Moves",
+    "The Nimzo & Queen's Indian Setups",
+    "The Pirc & Grunfeld Setups",
+    "Other Nf6 Lines",
+    "The London Anti-Dutch",
+  ].map((t, i) => ({ id: `l${i + 1}`, title: `Chapter ${i + 1}: ${t}`, sections: [] }));
+}
+
 /* --------------------------- plan updates -------------------------- */
 /** Course chapters agreed after the starter plan; applied once to the stored courses */
 const COURSE_UPDATES: { match: (c: Course) => boolean; chapters: () => Chapter[]; source?: string }[] = [
+  { match: (c) => c.id === "london" || /london/i.test(c.name), chapters: londonChapters, source: "Chessly" },
   { match: (c) => c.id === "kid" || /king'?s indian/i.test(c.name), chapters: kidChapters, source: "Chessly" },
   { match: (c) => c.id === "woodpecker" || /woodpecker/i.test(c.name), chapters: woodpeckerChapters },
   { match: (c) => c.id === "chessly-tactics" || (/tactics masterclass/i.test(c.name) && /chessly/i.test(`${c.source} ${c.name}`)) || /tactics masterclass/i.test(c.name), chapters: chesslyChapters },
@@ -390,7 +408,7 @@ export function starterData() {
     { id: "p9", title: "Part 9: Endgames for Pure Pleasure (pp 429-524)", sections: [] },
   ];
   const courses: Course[] = [
-    course("london", "London System", "Opening", "", "", 1),
+    course("london", "London System", "Opening", "Chessly", "", 1, londonChapters()),
     course("caro-kann", "Caro-Kann", "Opening", "", "", 2),
     course("kid", "King's Indian Defence", "Opening", "Chessly", "", 3, kidChapters()),
     course("woodpecker", "The Woodpecker Method", "Middlegame", "Chessable", "https://www.chessable.com/course/10582", 4, woodpeckerChapters()),
