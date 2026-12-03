@@ -2,12 +2,11 @@
 import { useMemo, useState } from "react";
 import { ConfirmButton, Field, Toast, useToast } from "../../ui";
 import { BlockList, fmtSlot } from "../../chess/Blocks";
+import { CourseUpdateCard } from "./CourseUpdateCard";
 import { put, remove, saveError } from "@/lib/store";
 import {
   AREAS,
   DOW,
-  applyCourseUpdates,
-  pendingCourseUpdates,
   generateSessions,
   loadStarter,
   schedule,
@@ -70,7 +69,6 @@ export function ChessSessions() {
   }, "Upcoming sessions rebuilt");
 
   const first = plan.length === 0 && courses.length === 0;
-  const updates = pendingCourseUpdates(courses);
 
   return (
     <div className="space-y-6">
@@ -87,17 +85,7 @@ export function ChessSessions() {
         </section>
       )}
 
-      {updates.length > 0 && (
-        <section className="card border-ball/40 p-5">
-          <h2 className="font-display text-2xl font-bold uppercase">Course breakdown ready</h2>
-          <p className="mt-1 text-sm text-ink-2">
-            Adds the agreed session-by-session chapters to {updates.map((u) => u.name).join(" and ")}, then rebuilds the upcoming sessions so each one links to its exact section. Woodpecker: 8 puzzles per session (Easy, Intermediate, Advanced). Chessly Tactics Masterclass: one study (with its video) per session, then a drills session and a quizzes session per chapter. Recorded sessions are not changed.
-          </p>
-          <button disabled={busy} className="btn btn-primary mt-3" onClick={() => run(() => applyCourseUpdates(plan, courses, config), "Courses updated and sessions rebuilt")}>
-            Apply course breakdown
-          </button>
-        </section>
-      )}
+      <CourseUpdateCard />
 
       {/* Settings */}
       <section className="card space-y-4 p-5">

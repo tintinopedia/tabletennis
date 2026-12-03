@@ -278,12 +278,20 @@ export function woodpeckerChapters(): Chapter[] {
 
 /* --------------------------- plan updates -------------------------- */
 /** Course chapters agreed after the starter plan; applied once to the stored courses */
-const COURSE_UPDATES: Record<string, () => Chapter[]> = {
-  woodpecker: woodpeckerChapters,
-  "chessly-tactics": chesslyChapters,
-};
-/** Stored courses that still have no chapters but have an agreed breakdown */
-export const pendingCourseUpdates = (courses: Course[]) => courses.filter((c) => COURSE_UPDATES[c.id] && !(c.chapters ?? []).length);
+const COURSE_UPDATES: { match: (c: Course) => boolean; chapters: () => Chapter[] }[] = [
+  { match: (c) => c.id === "woodpecker" || /woodpecker/i.test(c.name), chapters: woodpeckerChapters },
+  { match: (c) => c.id === "chessly-tactics" || (/tactics masterclass/i.test(c.name) && /chessly/i.test(`${c.source} ${c.name}`)) || /tactics masterclass/i.test(c.name), chapters: chesslyChapters },
+];
+const updateFor = (c: Course) => COURSE_UPDATES.find((u) => u.match(c));
+/** Stored courses whose chapters differ from the agreed breakdown */
+export const pendingCourseUpdates = (courses: Course[]) =>
+  courses.filter((c) => {
+    const u = updateFor(c);
+    if (!u) return false;
+    const want = u.chapters();
+    const have = c.chapters ?? [];
+    return have.length !== want.length || have.some((ch, i) => ch.id !== want[i].id || (ch.sections ?? []).length !== want[i].sections.length);
+  });
 
 /** Add the agreed chapters to the stored courses, then rebuild the pending sessions so they link to them */
 export async function applyCourseUpdates(plan: PlanItem[], courses: Course[], config: ChessConfig) {
@@ -291,7 +299,7 @@ export async function applyCourseUpdates(plan: PlanItem[], courses: Course[], co
   if (!todo.length) return;
   let next = courses;
   for (const old of todo) {
-    const updated: Course = { ...old, chapters: COURSE_UPDATES[old.id]() };
+    const updated: Course = { ...old, chapters: updateFor(old)!.chapters() };
     const { id, ...doc } = updated;
     await put("chessCourses", id, doc);
     next = next.map((c) => (c.id === id ? updated : c));

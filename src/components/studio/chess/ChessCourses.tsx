@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { ConfirmButton, Field, Toast, useToast } from "../../ui";
 import { newId, put, remove, saveError } from "@/lib/store";
+import { CourseUpdateCard } from "./CourseUpdateCard";
 import { AREAS, unitsOf, useCourses, usePlan, type Area, type Chapter, type Course } from "@/lib/chess";
 
 /** Studio > Chess > Courses: course names (Opening / Middlegame / Endgame) with chapters and sections */
@@ -72,6 +73,9 @@ export function ChessCourses() {
   return (
     <div className="grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
       <Toast text={toast} />
+      <div className="empty:hidden lg:col-span-2">
+        <CourseUpdateCard />
+      </div>
       <aside className="card h-fit space-y-4 p-4">
         {AREAS.map((area) => (
           <div key={area}>
