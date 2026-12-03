@@ -83,53 +83,6 @@ export default function Home() {
         })}
       </section>
 
-      {/* Achievements */}
-      <section className="card p-5">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="flex-1">
-            <h2 className="font-display text-2xl font-bold uppercase">Achievements &amp; accolades</h2>
-            <p className="text-sm text-muted">Medals, ranks, certificates and milestones.</p>
-          </div>
-          {user && (
-            <Link href="/studio?section=misc" className="text-sm font-medium text-[#8fbcf3] hover:underline">
-              Manage in Studio
-            </Link>
-          )}
-        </div>
-        {filters.length > 2 && (
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {filters.map(([k, label]) => (
-              <button key={k} onClick={() => setFilter(k)} className={`rounded-full px-3 py-1 text-xs font-semibold transition ${filter === k ? "bg-ink text-paper" : "bg-card-2 text-ink-2 hover:bg-card-3"}`}>
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
-        <ol className="relative mt-5 space-y-4 border-l border-line-2 pl-5">
-          {visible.length === 0 && <li className="py-4 text-sm text-muted">Achievements will appear here as they are added.</li>}
-          {visible.map((a) => (
-            <li key={a.id} className="relative">
-              <span className="absolute -left-[27px] top-1.5 h-3 w-3 rounded-full border-2 border-paper bg-ball" />
-              <p className="num text-xs text-muted">
-                {fmtDate(a.date, { day: "numeric", month: "short", year: "numeric" })} · {activityName(a.activity, acts)}
-                {a.level ? ` · ${a.level}` : ""}
-              </p>
-              <p className="font-semibold">
-                {a.title} {a.result && <span className="ml-1 rounded-full bg-ball/15 px-2 py-0.5 text-xs text-ball">{a.result}</span>}
-                {!a.published && <span className="ml-1 rounded-full bg-card-3 px-2 py-0.5 text-xs text-muted">Hidden</span>}
-              </p>
-              {a.event && <p className="text-sm text-ink-2">{a.event}</p>}
-              {a.notes && <p className="text-sm text-ink-2">{a.notes}</p>}
-              {a.link && (
-                <a href={a.link} target="_blank" rel="noreferrer" className="text-xs font-medium text-[#8fbcf3] hover:underline">
-                  View
-                </a>
-              )}
-            </li>
-          ))}
-        </ol>
-      </section>
-
       <WeekTimetable />
 
       <SponsorWall />
