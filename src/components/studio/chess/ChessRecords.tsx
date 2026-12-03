@@ -1,5 +1,9 @@
 "use client";
+import { useState } from "react";
 import { RecordEditor } from "../RecordEditor";
+import { Toast, useToast } from "../../ui";
+import { newId, put, saveError } from "@/lib/store";
+import { parseSchedule } from "@/lib/parseSchedule";
 import { fmtDate, todayIso } from "@/lib/analytics";
 import { useClasses, useGames, useTournaments, type ChessClass, type ChessGame, type ChessTournament } from "@/lib/chess";
 
@@ -10,6 +14,8 @@ const STATUS_CLS: Record<string, string> = { upcoming: "bg-table/15 text-[#8fbcf
 export function ChessClasses() {
   const rows = useClasses() ?? [];
   return (
+    <div className="space-y-6">
+    <ClassImport existing={rows} />
     <RecordEditor<ChessClass>
       coll="chessClasses"
       title="Chess classes"
@@ -39,6 +45,97 @@ export function ChessClasses() {
         </>
       )}
     />
+    </div>
+  );
+}
+
+type ImportRow = { number: string; topic: string; date: string; time: string; include: boolean; match?: ChessClass };
+
+/** Paste the CircleChess WhatsApp message; check the preview; add or update the classes */
+function ClassImport({ existing }: { existing: ChessClass[] }) {
+  const [text, setText] = useState("");
+  const [rows, setRows] = useState<ImportRow[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [toast, showToast] = useToast();
+
+  const read = () => {
+    setErr(null);
+    const parsed = parseSchedule(text);
+    if (!parsed.length) return setErr("Couldn't find any classes. Each class needs at least a date, e.g. \"S22 Rook endgames 14 Dec 5 PM\".");
+    let next = existing.reduce((m, c) => Math.max(m, Number(c.number.replace(/\D/g, "")) || 0), 0);
+    setRows(
+      parsed.map((p) => {
+        const number = p.number || `S${++next}`;
+        const match = existing.find((c) => c.number.toUpperCase() === number.toUpperCase()) ?? (p.number ? undefined : existing.find((c) => c.date === p.date));
+        return { ...p, number: match?.number ?? number, topic: p.topic || match?.topic || "", include: true, match };
+      })
+    );
+  };
+  const set = (i: number, patch: Partial<ImportRow>) => setRows((r) => r && r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const save = async () => {
+    if (!rows) return;
+    const pick = rows.filter((r) => r.include);
+    if (pick.some((r) => !r.date || !r.topic.trim() || !r.number.trim())) return setErr("Each ticked class needs a number, topic and date.");
+    setBusy(true);
+    setErr(null);
+    const coach = existing.at(-1)?.coach ?? "";
+    try {
+      for (const r of pick) {
+        const base = r.match ?? { id: newId(), coach, homework: "", status: "upcoming" as const, notes: "", createdAt: Date.now() };
+        await put("chessClasses", base.id, { ...base, number: r.number.trim(), topic: r.topic.trim(), date: r.date, time: r.time.trim() });
+      }
+      const upd = pick.filter((r) => r.match).length;
+      showToast(`${pick.length - upd} added, ${upd} updated`);
+      setRows(null);
+      setText("");
+    } catch (e) {
+      setErr(saveError(e));
+    }
+    setBusy(false);
+  };
+
+  return (
+    <section className="card p-5">
+      <Toast text={toast} />
+      <h2 className="font-display text-2xl font-bold uppercase">Paste from WhatsApp</h2>
+      <p className="text-sm text-muted">Copy the CircleChess schedule message in WhatsApp (long-press, Copy) and paste it here. You can check every class before it is saved.</p>
+      {!rows ? (
+        <>
+          <textarea rows={5} className="field mt-3 w-full px-3 py-2 text-sm" placeholder={"e.g.\nS22 - Rook endgames - Mon 14 Dec, 5:00 PM to 5:45 PM\nS23 - Mate in 2 patterns - Thu 17 Dec, 5:00 PM"} value={text} onChange={(e) => setText(e.target.value)} />
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <button disabled={!text.trim()} className="btn btn-primary" onClick={read}>
+              Read message
+            </button>
+            {err && <span className="text-sm text-bad">{err}</span>}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="mt-3 space-y-2">
+            {rows.map((r, i) => (
+              <div key={i} className={`grid items-center gap-2 rounded-xl border p-2 md:grid-cols-[auto_80px_minmax(0,1fr)_150px_150px_auto] ${r.include ? "border-table/40 bg-table/5" : "border-line opacity-60"}`}>
+                <input type="checkbox" aria-label="Include" className="h-4 w-4 accent-[#2fbf4a]" checked={r.include} onChange={(e) => set(i, { include: e.target.checked })} />
+                <input aria-label="Session no." className="field px-2 py-1.5 text-sm" value={r.number} onChange={(e) => set(i, { number: e.target.value })} />
+                <input aria-label="Topic" className="field px-2 py-1.5 text-sm" placeholder="Topic" value={r.topic} onChange={(e) => set(i, { topic: e.target.value })} />
+                <input aria-label="Date" type="date" className="field px-2 py-1.5 text-sm" value={r.date} onChange={(e) => set(i, { date: e.target.value })} />
+                <input aria-label="Time" className="field px-2 py-1.5 text-sm" placeholder="Time" value={r.time} onChange={(e) => set(i, { time: e.target.value })} />
+                <span className={`rounded-full px-2 py-0.5 text-center text-[11px] font-semibold ${r.match ? "bg-warn-soft text-warn" : "bg-good-soft text-good"}`}>{r.match ? "Updates" : "New"}</span>
+              </div>
+            ))}
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            {err && <span className="mr-auto text-sm text-bad">{err}</span>}
+            <button className="btn btn-ghost" onClick={() => setRows(null)}>
+              Back
+            </button>
+            <button disabled={busy || !rows.some((r) => r.include)} className="btn btn-primary" onClick={save}>
+              Save {rows.filter((r) => r.include).length} classes
+            </button>
+          </div>
+        </>
+      )}
+    </section>
   );
 }
 
