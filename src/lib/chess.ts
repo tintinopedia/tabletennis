@@ -307,10 +307,38 @@ export function londonChapters(): Chapter[] {
   ].map((t, i) => ({ id: `l${i + 1}`, title: `Chapter ${i + 1}: ${t}`, sections: [] }));
 }
 
+/* ------------------------------- Caro-Kann ------------------------------- */
+/** Chessly The Caro-Kann Defense course chapters (shared 3 Dec 2026) */
+export function caroChapters(): Chapter[] {
+  return [
+    "Advance Caro (3.e5) Move 4 Sidelines",
+    "Advance Caro (3.e5) Weapon 1",
+    "The Exchange Caro (3.exd5) Weapon 1",
+    "The Panov (3.exd5, 4.c4)",
+    "The Classical Caro (3.Nc3/Nd2) Weapon 1",
+    "The Two Knights (Nf3+Nc3)",
+    "The Fantasy (3.f3) Weapon 2",
+    "Everything Else!",
+  ].map((t, i) => ({ id: `ck${i + 1}`, title: `Chapter ${i + 1}: ${t}`, sections: [] }));
+}
+
+/* -------------------------------- Vienna -------------------------------- */
+/** Chessly 1.e4 Gotham Style Part 1: The Vienna (added 3 Dec 2026) */
+export function viennaChapters(): Chapter[] {
+  return [
+    "Vienna Gambit (Accepted & Declined)",
+    "Vienna Gambit Best Line (3...d5)",
+    "Vienna Game (Copycat Variation)",
+    "Vienna Game (3 Knights Variation)",
+  ].map((t, i) => ({ id: `v${i + 1}`, title: `Chapter ${i + 1}: ${t}`, sections: [] }));
+}
+
 /* --------------------------- plan updates -------------------------- */
 /** Course chapters agreed after the starter plan; applied once to the stored courses */
 const COURSE_UPDATES: { match: (c: Course) => boolean; chapters: () => Chapter[]; source?: string }[] = [
   { match: (c) => c.id === "london" || /london/i.test(c.name), chapters: londonChapters, source: "Chessly" },
+  { match: (c) => c.id === "caro-kann" || /caro/i.test(c.name), chapters: caroChapters, source: "Chessly" },
+  { match: (c) => c.id === "vienna" || /vienna/i.test(c.name), chapters: viennaChapters, source: "Chessly" },
   { match: (c) => c.id === "kid" || /king'?s indian/i.test(c.name), chapters: kidChapters, source: "Chessly" },
   { match: (c) => c.id === "woodpecker" || /woodpecker/i.test(c.name), chapters: woodpeckerChapters },
   { match: (c) => c.id === "chessly-tactics" || (/tactics masterclass/i.test(c.name) && /chessly/i.test(`${c.source} ${c.name}`)) || /tactics masterclass/i.test(c.name), chapters: chesslyChapters },
@@ -326,11 +354,19 @@ export const pendingCourseUpdates = (courses: Course[]) =>
     return have.length !== want.length || have.some((ch, i) => ch.id !== want[i].id || (ch.sections ?? []).length !== want[i].sections.length);
   });
 
+/** Agreed courses not yet in the stored list (matched by id or name) */
+export const missingCourses = (courses: Course[]) => {
+  if (!courses.length) return [];
+  return starterData().courses.filter((s) => s.id === "vienna" && !courses.some((c) => c.id === s.id || /vienna/i.test(c.name)));
+};
+
 /** Add the agreed chapters to the stored courses, then rebuild the pending sessions so they link to them */
 export async function applyCourseUpdates(plan: PlanItem[], courses: Course[], config: ChessConfig) {
   const todo = pendingCourseUpdates(courses);
+  const add = missingCourses(courses);
+  for (const c of add) await put("chessCourses", c.id, c);
   if (!todo.length) return;
-  let next = courses;
+  let next = [...courses, ...add];
   for (const old of todo) {
     const u = updateFor(old)!;
     const updated: Course = { ...old, chapters: u.chapters(), source: old.source || u.source || "" };
@@ -409,8 +445,9 @@ export function starterData() {
   ];
   const courses: Course[] = [
     course("london", "London System", "Opening", "Chessly", "", 1, londonChapters()),
-    course("caro-kann", "Caro-Kann", "Opening", "", "", 2),
+    course("caro-kann", "Caro-Kann", "Opening", "Chessly", "", 2, caroChapters()),
     course("kid", "King's Indian Defence", "Opening", "Chessly", "", 3, kidChapters()),
+    course("vienna", "1.e4 Gotham Style Part 1: The Vienna", "Opening", "Chessly", "", 3.5, viennaChapters()),
     course("woodpecker", "The Woodpecker Method", "Middlegame", "Chessable", "https://www.chessable.com/course/10582", 4, woodpeckerChapters()),
     course("chessly-tactics", "Tactics Masterclass", "Middlegame", "Chessly", "", 5, chesslyChapters()),
     course("silman", "Silman's Complete Endgame Course", "Endgame", "Chessable", "", 6, silman),

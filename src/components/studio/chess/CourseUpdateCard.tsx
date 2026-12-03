@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Toast, useToast } from "../../ui";
 import { saveError } from "@/lib/store";
-import { applyCourseUpdates, loadStarter, loadStarterCourses, pendingCourseUpdates, useChessConfig, useCourses, usePlan } from "@/lib/chess";
+import { applyCourseUpdates, loadStarter, loadStarterCourses, missingCourses, pendingCourseUpdates, useChessConfig, useCourses, usePlan } from "@/lib/chess";
 
 /** Shown in Studio > Chess (Sessions and Courses) when an agreed course breakdown is not yet in the stored courses */
 export function CourseUpdateCard() {
@@ -31,7 +31,7 @@ export function CourseUpdateCard() {
         <Toast text={toast} />
         <h2 className="font-display text-2xl font-bold uppercase">No courses yet: load the agreed plan</h2>
         <p className="mt-1 text-sm text-ink-2">
-          Adds the 6 courses with all their chapters and topics: London System (10 chapters), Caro-Kann, King&apos;s Indian Defence (7 chapters); The Woodpecker Method (8 puzzles a session); Chessly Tactics Masterclass (14 chapters, one study per session); Silman&apos;s Complete Endgame Course (E1 to E26).
+          Adds the 7 courses with all their chapters and topics: London System (10 chapters), Caro-Kann (8), King&apos;s Indian Defence (7), The Vienna (4); The Woodpecker Method (8 puzzles a session); Chessly Tactics Masterclass (14 chapters, one study per session); Silman&apos;s Complete Endgame Course (E1 to E26).
           {loadAll ? " Also sets the Mon, Tue, Wed, Sat practice slots from 7 Dec, the session queue and CircleChess classes S18 to S21." : ""} Everything stays editable.
         </p>
         {err && <p className="mt-2 text-sm text-bad">{err}</p>}
@@ -41,7 +41,7 @@ export function CourseUpdateCard() {
       </section>
     );
   }
-  const updates = pendingCourseUpdates(courses);
+  const updates = [...pendingCourseUpdates(courses), ...missingCourses(courses)];
   if (!updates.length) return <Toast text={toast} />;
   const apply = async () => {
     setBusy(true);
@@ -59,7 +59,7 @@ export function CourseUpdateCard() {
       <Toast text={toast} />
       <h2 className="font-display text-2xl font-bold uppercase">Course breakdown ready</h2>
       <p className="mt-1 text-sm text-ink-2">
-        Adds the agreed chapters and topics to {updates.map((u) => u.name).join(", ")}, then rebuilds the upcoming sessions so each one links to its exact topic. Openings: one chapter per opening session (London System 10 chapters, King's Indian Defence 7). Woodpecker: 8 puzzles per session. Chessly Tactics Masterclass: one study (with its video) per session, then a drills session and a quizzes session per chapter. Sessions already marked are not changed.
+        Adds the agreed chapters and topics to {updates.map((u) => u.name).join(", ")}, then rebuilds the upcoming sessions so each one links to its exact topic. Openings: one chapter per opening session (London System 10 chapters, Caro-Kann 8, King's Indian Defence 7, The Vienna 4). Woodpecker: 8 puzzles per session. Chessly Tactics Masterclass: one study (with its video) per session, then a drills session and a quizzes session per chapter. Sessions already marked are not changed.
       </p>
       {err && <p className="mt-2 text-sm text-bad">{err}</p>}
       <button disabled={busy} className="btn btn-primary mt-3" onClick={apply}>
