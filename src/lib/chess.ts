@@ -393,6 +393,11 @@ export function starterData() {
   return { courses, config, plan, classes };
 }
 
+/** Load only the agreed courses (used when sessions already exist but the course list is empty) */
+export async function loadStarterCourses() {
+  for (const c of starterData().courses) await put("chessCourses", c.id, c);
+}
+
 export async function loadStarter() {
   const s = starterData();
   await put("chessConfig", "main", s.config);

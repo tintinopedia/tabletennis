@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Toast, useToast } from "../../ui";
 import { saveError } from "@/lib/store";
-import { applyCourseUpdates, pendingCourseUpdates, useChessConfig, useCourses, usePlan } from "@/lib/chess";
+import { applyCourseUpdates, loadStarter, loadStarterCourses, pendingCourseUpdates, useChessConfig, useCourses, usePlan } from "@/lib/chess";
 
 /** Shown in Studio > Chess (Sessions and Courses) when an agreed course breakdown is not yet in the stored courses */
 export function CourseUpdateCard() {
@@ -13,6 +13,34 @@ export function CourseUpdateCard() {
   const [err, setErr] = useState<string | null>(null);
   const [toast, showToast] = useToast();
   if (!courses || !plan || !ready) return null;
+  if (!courses.length) {
+    const loadAll = plan.length === 0;
+    const load = async () => {
+      setBusy(true);
+      setErr(null);
+      try {
+        await (loadAll ? loadStarter() : loadStarterCourses());
+        showToast(loadAll ? "Agreed plan loaded" : "Courses loaded");
+      } catch (e) {
+        setErr(saveError(e));
+      }
+      setBusy(false);
+    };
+    return (
+      <section className="card border-ball/40 p-5">
+        <Toast text={toast} />
+        <h2 className="font-display text-2xl font-bold uppercase">No courses yet: load the agreed plan</h2>
+        <p className="mt-1 text-sm text-ink-2">
+          Adds the 6 courses with all their chapters and topics: London System, Caro-Kann, King&apos;s Indian Defence; The Woodpecker Method (8 puzzles a session); Chessly Tactics Masterclass (14 chapters, one study per session); Silman&apos;s Complete Endgame Course (E1 to E26).
+          {loadAll ? " Also sets the Mon, Tue, Wed, Sat practice slots from 7 Dec, the session queue and CircleChess classes S18 to S21." : ""} Everything stays editable.
+        </p>
+        {err && <p className="mt-2 text-sm text-bad">{err}</p>}
+        <button disabled={busy} className="btn btn-primary mt-3" onClick={load}>
+          {busy ? "Loading…" : loadAll ? "Load agreed plan" : "Load courses"}
+        </button>
+      </section>
+    );
+  }
   const updates = pendingCourseUpdates(courses);
   if (!updates.length) return <Toast text={toast} />;
   const apply = async () => {

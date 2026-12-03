@@ -68,7 +68,7 @@ export function ChessSessions() {
     for (const p of generateSessions(count, kept, courses, config)) await put("chessPlan", p.id, p);
   }, "Upcoming sessions rebuilt");
 
-  const first = plan.length === 0 && courses.length === 0;
+  const first = false; // starter card now lives in CourseUpdateCard
 
   return (
     <div className="space-y-6">
