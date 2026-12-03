@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { put, subscribe } from "./store";
+import { put, remove, subscribe } from "./store";
 import { toIso, todayIso } from "./analytics";
 
 /* ------------------------------ types ------------------------------ */
@@ -223,6 +223,85 @@ export function generateSessions(n: number, plan: PlanItem[], courses: Course[],
   return out;
 }
 
+/* ------------------------ Chessly Tactics Masterclass ------------------------ */
+/**
+ * Chessly Tactics Masterclass split into 45-min sessions (agreed 3 Dec 2026):
+ * each Study is one session, with the video before it (and the chapter intro on Study 1);
+ * a chapter's Drills are one session and its Quizzes are one session.
+ */
+export function chesslyChapters(): Chapter[] {
+  type Raw = { title: string; intro: boolean; studies: string[]; drills: number; quizzes: number };
+  const raw: Raw[] = [
+    { title: "Forks and Double Attacks", intro: true, studies: ["Forks 101 - Winning Material", "A Knight Fork - Setup and Execution", "Trade into Double Attack", "A Fork Made Possible By A Pin"], drills: 15, quizzes: 10 },
+    { title: "The Absolute and Relative Pins", intro: true, studies: ["The Relative and Absolute Pin", "Exploiting Absolute and Relative Pins", "Applying Pressure on an Absolute Pin", "Back and Forth Pins"], drills: 15, quizzes: 11 },
+    { title: "Discovered Attacks, Discovered Checks and Double Checks", intro: true, studies: ["The Discovered Check", "Mixing Discovered Attacks and Checks", "Discovered Checkmate", "The Windmill"], drills: 20, quizzes: 10 },
+    { title: "Decoy/Deflection/Attraction", intro: true, studies: ["Attraction", "Amazing Tal Deflections", "A Masterpiece of Distractions"], drills: 15, quizzes: 5 },
+    { title: "Remove the Defender: Capture or Overload", intro: true, studies: ["Removing the Defender", "An Overloaded Piece", "Kramnik Removes The Defenders"], drills: 15, quizzes: 5 },
+    { title: "Skewers and X-Rays", intro: true, studies: ["The Skewer", "The X-Ray", "A Skewer to Remove the Defender"], drills: 10, quizzes: 5 },
+    { title: "Trapping Pieces", intro: true, studies: ["Alekhine Traps A Queen", "Holding A Rook Hostage", "Ian Nepomniachtchi vs Magnus Carlsen, 2021"], drills: 10, quizzes: 10 },
+    { title: "Checkmate Tactics", intro: false, studies: ["H-File Attacks", "Surrounding The Enemy King", "Sacrificing Material for an Attack"], drills: 21, quizzes: 10 },
+    { title: "Forced Draws", intro: false, studies: ["Perpetual check", "A Tactical Stalemate", "When to Repeat Moves"], drills: 15, quizzes: 15 },
+    { title: "In-Between Moves", intro: false, studies: ["An In-Between Check", "Many Zwischenzugs One After The Other", "Kasparov's Zwischenzugs", "An In-Between Move To Attack"], drills: 15, quizzes: 5 },
+    { title: "Sacrifices", intro: false, studies: ["Greek Gift Sacrifice", "Sacrifices on h3/h6", "How to Avoid Overlooking Sacrifices", "An Unusual Greek Gift"], drills: 15, quizzes: 5 },
+    { title: "Subscriber Tactics", intro: false, studies: ["Tactics in Beginner Games", "Tactics Found at the 800 Level", "Two 1000s Battle It Out"], drills: 5, quizzes: 15 },
+    { title: "Hybrid Tactics", intro: false, studies: ["Combining Tactical Patterns to Win", "A Multi-purpose Fork", "Hybrid Tactics From One of My Classical Games"], drills: 21, quizzes: 5 },
+    { title: "Bonus Mixed Tactics", intro: false, studies: [], drills: 50, quizzes: 50 },
+  ];
+  return raw.map((r, ci) => {
+    const n = ci + 1;
+    const sections: Section[] = r.studies.map((st, si) =>
+      sec(`s${si + 1}`, `${si === 0 && r.intro ? "Intro + " : ""}Video ${si + 1} + Study ${si + 1}: ${st}`),
+    );
+    if (r.drills) sections.push(sec("drills", `Drills 1-${r.drills}`));
+    if (r.quizzes) sections.push(sec("quizzes", `Quizzes 1-${r.quizzes}`));
+    return { id: `c${n}`, title: `Chapter ${n}: ${r.title}`, sections };
+  });
+}
+
+/* ---------------------------- Woodpecker Method ---------------------------- */
+/** Woodpecker Method split into sessions of 8 puzzles (agreed 3 Dec 2026): Easy 1-222, Intermediate 223-984, Advanced 985-1128 */
+export function woodpeckerChapters(): Chapter[] {
+  const parts: [string, string, number, number][] = [
+    ["easy", "Easy exercises (1-222)", 1, 222],
+    ["intermediate", "Intermediate exercises (223-984)", 223, 984],
+    ["advanced", "Advanced exercises (985-1128)", 985, 1128],
+  ];
+  return parts.map(([id, title, from, to]) => {
+    const sections: Section[] = [];
+    for (let a = from; a <= to; a += 8) {
+      const b = Math.min(a + 7, to);
+      sections.push(sec(`${a}`, `Puzzles ${a}-${b}`));
+    }
+    return { id, title, sections };
+  });
+}
+
+/* --------------------------- plan updates -------------------------- */
+/** Course chapters agreed after the starter plan; applied once to the stored courses */
+const COURSE_UPDATES: Record<string, () => Chapter[]> = {
+  woodpecker: woodpeckerChapters,
+  "chessly-tactics": chesslyChapters,
+};
+/** Stored courses that still have no chapters but have an agreed breakdown */
+export const pendingCourseUpdates = (courses: Course[]) => courses.filter((c) => COURSE_UPDATES[c.id] && !(c.chapters ?? []).length);
+
+/** Add the agreed chapters to the stored courses, then rebuild the pending sessions so they link to them */
+export async function applyCourseUpdates(plan: PlanItem[], courses: Course[], config: ChessConfig) {
+  const todo = pendingCourseUpdates(courses);
+  if (!todo.length) return;
+  let next = courses;
+  for (const old of todo) {
+    const updated: Course = { ...old, chapters: COURSE_UPDATES[old.id]() };
+    const { id, ...doc } = updated;
+    await put("chessCourses", id, doc);
+    next = next.map((c) => (c.id === id ? updated : c));
+  }
+  const pending = plan.filter((p) => p.status === "pending");
+  const kept = plan.filter((p) => p.status !== "pending");
+  for (const p of pending) await remove("chessPlan", p.id);
+  for (const p of generateSessions(pending.length, kept, next, config)) await put("chessPlan", p.id, p);
+}
+
 /* ---------------------------- starter plan ------------------------- */
 const sec = (id: string, title: string): Section => ({ id, title });
 /** The plan agreed in the Chess Plan chat (2 Dec 2026). */
@@ -290,8 +369,8 @@ export function starterData() {
     course("london", "London System", "Opening", "", "", 1),
     course("caro-kann", "Caro-Kann", "Opening", "", "", 2),
     course("kid", "King's Indian Defence", "Opening", "", "", 3),
-    course("woodpecker", "The Woodpecker Method", "Middlegame", "Chessable", "https://www.chessable.com/course/10582", 4),
-    course("chessly-tactics", "Tactics Masterclass", "Middlegame", "Chessly", "", 5),
+    course("woodpecker", "The Woodpecker Method", "Middlegame", "Chessable", "https://www.chessable.com/course/10582", 4, woodpeckerChapters()),
+    course("chessly-tactics", "Tactics Masterclass", "Middlegame", "Chessly", "", 5, chesslyChapters()),
     course("silman", "Silman's Complete Endgame Course", "Endgame", "Chessable", "", 6, silman),
   ];
   const config: ChessConfig = { ...DEFAULT_CONFIG, openingCourses: ["london", "caro-kann", "kid"], cycle: ["woodpecker", "chessly-tactics", "chessly-tactics", "silman"] };
