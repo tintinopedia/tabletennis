@@ -131,6 +131,47 @@ service cloud.firestore {
       allow update: if false;
     }
 
+    // Home: activities and achievements (the public sees published achievements only).
+    match /activities/{id} {
+      allow read: if true;
+      allow write: if isAhaan();
+    }
+    match /achievements/{id} {
+      allow read: if resource.data.published == true || isAhaan();
+      allow write: if isAhaan();
+    }
+
+    // Chess: courses, practice queue, absences, classes, games, tournaments, settings.
+    // Everyone can read; only Ahaan's account can plan or update.
+    match /chessCourses/{id} {
+      allow read: if true;
+      allow write: if isAhaan();
+    }
+    match /chessPlan/{id} {
+      allow read: if true;
+      allow write: if isAhaan();
+    }
+    match /chessAbsences/{id} {
+      allow read: if true;
+      allow write: if isAhaan();
+    }
+    match /chessClasses/{id} {
+      allow read: if true;
+      allow write: if isAhaan();
+    }
+    match /chessGames/{id} {
+      allow read: if true;
+      allow write: if isAhaan();
+    }
+    match /chessTournaments/{id} {
+      allow read: if true;
+      allow write: if isAhaan();
+    }
+    match /chessConfig/{id} {
+      allow read: if true;
+      allow write: if isAhaan();
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
