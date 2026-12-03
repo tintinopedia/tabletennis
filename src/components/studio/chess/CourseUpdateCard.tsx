@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Toast, useToast } from "../../ui";
 import { saveError } from "@/lib/store";
-import { applyCourseUpdates, loadStarter, loadStarterCourses, missingCourses, pendingCourseUpdates, useChessConfig, useCourses, usePlan } from "@/lib/chess";
+import { applyCourseUpdates, loadStarter, loadStarterCourses, missingCourses, openingsUpdateNeeded, pendingCourseUpdates, useChessConfig, useCourses, usePlan } from "@/lib/chess";
 
 /** Shown in Studio > Chess (Sessions and Courses) when an agreed course breakdown is not yet in the stored courses */
 export function CourseUpdateCard() {
@@ -42,7 +42,8 @@ export function CourseUpdateCard() {
     );
   }
   const updates = [...pendingCourseUpdates(courses), ...missingCourses(courses)];
-  if (!updates.length) return <Toast text={toast} />;
+  const rotation = openingsUpdateNeeded([...courses, ...missingCourses(courses)], config);
+  if (!updates.length && !rotation) return <Toast text={toast} />;
   const apply = async () => {
     setBusy(true);
     setErr(null);
@@ -57,13 +58,15 @@ export function CourseUpdateCard() {
   return (
     <section className="card border-ball/40 p-5">
       <Toast text={toast} />
-      <h2 className="font-display text-2xl font-bold uppercase">Course breakdown ready</h2>
+      <h2 className="font-display text-2xl font-bold uppercase">Plan update ready</h2>
       <p className="mt-1 text-sm text-ink-2">
-        Adds the agreed chapters and topics to {updates.map((u) => u.name).join(", ")}, then rebuilds the upcoming sessions so each one links to its exact topic. Openings: one chapter per opening session (London System 10 chapters, Caro-Kann 8, King's Indian Defence 7, The Vienna 4). Woodpecker: 8 puzzles per session. Chessly Tactics Masterclass: one study (with its video) per session, then a drills session and a quizzes session per chapter. Sessions already marked are not changed.
+        {updates.length > 0 && <>Adds the agreed chapters and topics to {updates.map((u) => u.name).join(", ")}. </>}
+        {rotation && <>Sets the opening rotation to London System and King&apos;s Indian Defence on alternate sessions. </>}
+        Then rebuilds the upcoming sessions so each one links to its exact topic. Openings: one chapter per opening session. Woodpecker: 8 puzzles per session. Chessly Tactics Masterclass: one study (with its video) per session, then a drills session and a quizzes session per chapter. Sessions already marked are not changed.
       </p>
       {err && <p className="mt-2 text-sm text-bad">{err}</p>}
       <button disabled={busy} className="btn btn-primary mt-3" onClick={apply}>
-        {busy ? "Applying…" : "Apply course breakdown"}
+        {busy ? "Applying…" : "Apply plan update"}
       </button>
     </section>
   );

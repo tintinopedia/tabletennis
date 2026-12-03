@@ -360,13 +360,26 @@ export const missingCourses = (courses: Course[]) => {
   return starterData().courses.filter((s) => s.id === "vienna" && !courses.some((c) => c.id === s.id || /vienna/i.test(c.name)));
 };
 
+/** Agreed opening rotation (3 Dec 2026): London System and King's Indian Defence alternate */
+export function agreedOpenings(courses: Course[]) {
+  const find = (id: string, re: RegExp) => courses.find((c) => c.id === id) ?? courses.find((c) => c.area === "Opening" && re.test(c.name));
+  return [find("london", /london/i), find("kid", /king'?s indian/i)].filter(Boolean).map((c) => c!.id);
+}
+export const openingsUpdateNeeded = (courses: Course[], config: ChessConfig) => {
+  const want = agreedOpenings(courses);
+  return want.length === 2 && want.join() !== config.openingCourses.join();
+};
+
 /** Add the agreed chapters to the stored courses, then rebuild the pending sessions so they link to them */
 export async function applyCourseUpdates(plan: PlanItem[], courses: Course[], config: ChessConfig) {
   const todo = pendingCourseUpdates(courses);
   const add = missingCourses(courses);
   for (const c of add) await put("chessCourses", c.id, c);
-  if (!todo.length) return;
   let next = [...courses, ...add];
+  if (openingsUpdateNeeded(next, config)) {
+    config = { ...config, openingCourses: agreedOpenings(next) };
+    await put("chessConfig", "main", config);
+  } else if (!todo.length) return;
   for (const old of todo) {
     const u = updateFor(old)!;
     const updated: Course = { ...old, chapters: u.chapters(), source: old.source || u.source || "" };
@@ -452,7 +465,7 @@ export function starterData() {
     course("chessly-tactics", "Tactics Masterclass", "Middlegame", "Chessly", "", 5, chesslyChapters()),
     course("silman", "Silman's Complete Endgame Course", "Endgame", "Chessable", "", 6, silman),
   ];
-  const config: ChessConfig = { ...DEFAULT_CONFIG, openingCourses: ["london", "caro-kann", "kid"], cycle: ["woodpecker", "chessly-tactics", "chessly-tactics", "silman"] };
+  const config: ChessConfig = { ...DEFAULT_CONFIG, openingCourses: ["london", "kid"], cycle: ["woodpecker", "chessly-tactics", "chessly-tactics", "silman"] };
   const plan = generateSessions(24, [], courses, config);
   const cls = (n: string, topic: string, date: string, homework: string): ChessClass => ({ id: n, number: n, topic, date, coach: "Yuvraj Singh (CircleChess)", homework, status: "upcoming", createdAt: t });
   const classes = [

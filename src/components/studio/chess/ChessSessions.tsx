@@ -77,7 +77,7 @@ export function ChessSessions() {
         <section className="card border-ball/40 p-5">
           <h2 className="font-display text-2xl font-bold uppercase">Start with the agreed plan</h2>
           <p className="mt-1 text-sm text-ink-2">
-            Loads the plan from the Chess Plan chat: Mon, Tue, Wed and Sat practice from 7 Dec; 15 min openings (London, Caro-Kann, King&apos;s Indian) and a 45 min block cycling Woodpecker (8 puzzles a session), Chessly Tactics Masterclass (study by study), Chessly, Silman endgame (E1 to E26); 24 sessions; and CircleChess classes S18 to S21. Everything stays editable.
+            Loads the plan from the Chess Plan chat: Mon, Tue, Wed and Sat practice from 7 Dec; 15 min openings (London and King&apos;s Indian on alternate sessions) and a 45 min block cycling Woodpecker (8 puzzles a session), Chessly Tactics Masterclass (study by study), Chessly, Silman endgame (E1 to E26); 24 sessions; and CircleChess classes S18 to S21. Everything stays editable.
           </p>
           <button disabled={busy} className="btn btn-primary mt-3" onClick={() => run(loadStarter, "Starter plan loaded")}>
             Load starter plan
