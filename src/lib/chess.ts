@@ -276,9 +276,24 @@ export function woodpeckerChapters(): Chapter[] {
   });
 }
 
+/* ------------------------- King's Indian Defence ------------------------- */
+/** Chessly King's Indian Defense course chapters (shared 3 Dec 2026); one chapter per opening session */
+export function kidChapters(): Chapter[] {
+  return [
+    "Main Line Be2 Part 1",
+    "Main Line Be2 Part 2",
+    "The Four Pawns Attack (5.f4)",
+    "Samisch (5.f3)",
+    "Nc3 Without e4",
+    "Setups Without Nc3",
+    "Anti-English, Anti-Reti",
+  ].map((t, i) => ({ id: `k${i + 1}`, title: `Chapter ${i + 1}: ${t}`, sections: [] }));
+}
+
 /* --------------------------- plan updates -------------------------- */
 /** Course chapters agreed after the starter plan; applied once to the stored courses */
-const COURSE_UPDATES: { match: (c: Course) => boolean; chapters: () => Chapter[] }[] = [
+const COURSE_UPDATES: { match: (c: Course) => boolean; chapters: () => Chapter[]; source?: string }[] = [
+  { match: (c) => c.id === "kid" || /king'?s indian/i.test(c.name), chapters: kidChapters, source: "Chessly" },
   { match: (c) => c.id === "woodpecker" || /woodpecker/i.test(c.name), chapters: woodpeckerChapters },
   { match: (c) => c.id === "chessly-tactics" || (/tactics masterclass/i.test(c.name) && /chessly/i.test(`${c.source} ${c.name}`)) || /tactics masterclass/i.test(c.name), chapters: chesslyChapters },
 ];
@@ -299,7 +314,8 @@ export async function applyCourseUpdates(plan: PlanItem[], courses: Course[], co
   if (!todo.length) return;
   let next = courses;
   for (const old of todo) {
-    const updated: Course = { ...old, chapters: updateFor(old)!.chapters() };
+    const u = updateFor(old)!;
+    const updated: Course = { ...old, chapters: u.chapters(), source: old.source || u.source || "" };
     const { id, ...doc } = updated;
     await put("chessCourses", id, doc);
     next = next.map((c) => (c.id === id ? updated : c));
@@ -376,7 +392,7 @@ export function starterData() {
   const courses: Course[] = [
     course("london", "London System", "Opening", "", "", 1),
     course("caro-kann", "Caro-Kann", "Opening", "", "", 2),
-    course("kid", "King's Indian Defence", "Opening", "", "", 3),
+    course("kid", "King's Indian Defence", "Opening", "Chessly", "", 3, kidChapters()),
     course("woodpecker", "The Woodpecker Method", "Middlegame", "Chessable", "https://www.chessable.com/course/10582", 4, woodpeckerChapters()),
     course("chessly-tactics", "Tactics Masterclass", "Middlegame", "Chessly", "", 5, chesslyChapters()),
     course("silman", "Silman's Complete Endgame Course", "Endgame", "Chessable", "", 6, silman),
