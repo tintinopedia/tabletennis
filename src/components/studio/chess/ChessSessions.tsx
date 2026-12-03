@@ -256,26 +256,26 @@ function CourseOrder({ label, hint, ids, courses, name, onChange }: { label: str
 function SessionEditor({ item, courses, onChange, onCancel, onSave }: { item: PlanItem; courses: Course[]; onChange: (p: PlanItem) => void; onCancel: () => void; onSave: () => void }) {
   const setB = (i: number, b: Block) => onChange({ ...item, blocks: item.blocks.map((x, j) => (j === i ? b : x)) });
   return (
-    <div className="space-y-3 rounded-xl border border-table/40 bg-table/5 p-3">
+    <div className="min-w-0 space-y-3 rounded-xl border border-table/40 bg-table/5 p-3">
       <p className="num text-sm font-semibold">Session #{item.seq}</p>
       {item.blocks.map((b, i) => {
         const c = courses.find((x) => x.id === b.courseId);
         const ch = c?.chapters.find((x) => x.id === b.chapterId);
         return (
-          <div key={i} className="grid gap-2 rounded-lg bg-card-2/50 p-2 md:grid-cols-[130px_1fr_1fr_1fr_80px_auto]">
-            <select aria-label="Area" className="field px-2 py-1.5 text-sm" value={b.area} onChange={(e) => setB(i, { ...b, area: e.target.value as Block["area"] })}>
+          <div key={i} className="grid gap-2 rounded-lg bg-card-2/50 p-2 md:grid-cols-[120px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_72px_auto] md:items-center">
+            <select aria-label="Area" className="field w-full min-w-0 truncate px-2 py-1.5 text-sm" value={b.area} onChange={(e) => setB(i, { ...b, area: e.target.value as Block["area"] })}>
               {AREAS.map((a) => (
                 <option key={a}>{a}</option>
               ))}
             </select>
-            <select aria-label="Course" className="field px-2 py-1.5 text-sm" value={b.courseId} onChange={(e) => { const nc = courses.find((x) => x.id === e.target.value); setB(i, { area: nc?.area ?? b.area, courseId: e.target.value, minutes: b.minutes, focus: b.focus }); }}>
+            <select aria-label="Course" className="field w-full min-w-0 truncate px-2 py-1.5 text-sm" value={b.courseId} onChange={(e) => { const nc = courses.find((x) => x.id === e.target.value); setB(i, { area: nc?.area ?? b.area, courseId: e.target.value, minutes: b.minutes, focus: b.focus }); }}>
               {courses.map((x) => (
                 <option key={x.id} value={x.id}>
                   {x.name}
                 </option>
               ))}
             </select>
-            <select aria-label="Chapter" className="field px-2 py-1.5 text-sm" value={b.chapterId ?? ""} onChange={(e) => setB(i, { ...b, chapterId: e.target.value || undefined, sectionId: undefined })}>
+            <select aria-label="Chapter" className="field w-full min-w-0 truncate px-2 py-1.5 text-sm" value={b.chapterId ?? ""} onChange={(e) => setB(i, { ...b, chapterId: e.target.value || undefined, sectionId: undefined })}>
               <option value="">Continue where left off</option>
               {c?.chapters.map((x) => (
                 <option key={x.id} value={x.id}>
@@ -283,7 +283,7 @@ function SessionEditor({ item, courses, onChange, onCancel, onSave }: { item: Pl
                 </option>
               ))}
             </select>
-            <select aria-label="Section" disabled={!ch?.sections.length} className="field px-2 py-1.5 text-sm" value={b.sectionId ?? ""} onChange={(e) => setB(i, { ...b, sectionId: e.target.value || undefined })}>
+            <select aria-label="Section" disabled={!ch?.sections.length} className="field w-full min-w-0 truncate px-2 py-1.5 text-sm" value={b.sectionId ?? ""} onChange={(e) => setB(i, { ...b, sectionId: e.target.value || undefined })}>
               <option value="">{ch?.sections.length ? "Whole chapter" : "No sections"}</option>
               {ch?.sections.map((x) => (
                 <option key={x.id} value={x.id}>
@@ -291,11 +291,11 @@ function SessionEditor({ item, courses, onChange, onCancel, onSave }: { item: Pl
                 </option>
               ))}
             </select>
-            <input aria-label="Minutes" type="number" min={5} className="field px-2 py-1.5 text-sm" value={b.minutes} onChange={(e) => setB(i, { ...b, minutes: Number(e.target.value) || 0 })} />
+            <input aria-label="Minutes" type="number" min={5} className="field w-full min-w-0 truncate px-2 py-1.5 text-sm" value={b.minutes} onChange={(e) => setB(i, { ...b, minutes: Number(e.target.value) || 0 })} />
             <button className="btn btn-ghost !px-2 !py-1 text-xs" onClick={() => onChange({ ...item, blocks: item.blocks.filter((_, j) => j !== i) })}>
               Remove
             </button>
-            <input aria-label="Focus" className="field px-2 py-1.5 text-sm md:col-span-6" placeholder="What to focus on (optional)" value={b.focus ?? ""} onChange={(e) => setB(i, { ...b, focus: e.target.value || undefined })} />
+            <input aria-label="Focus" className="field w-full min-w-0 px-2 py-1.5 text-sm md:col-span-6" placeholder="What to focus on (optional)" value={b.focus ?? ""} onChange={(e) => setB(i, { ...b, focus: e.target.value || undefined })} />
           </div>
         );
       })}
