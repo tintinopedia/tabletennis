@@ -4,7 +4,7 @@
  * the date, time and topic can sit on the same line or the lines after it.
  * If the message has no session markers, every line with a date becomes a class.
  */
-export type ParsedClass = { number: string; topic: string; date: string; time: string };
+export type ParsedClass = { number: string; topic: string; date: string; time: string; coach?: string };
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const MON = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
@@ -69,9 +69,47 @@ function cleanTopic(s: string) {
     .replace(/\p{Extended_Pictographic}/gu, "")
     .replace(new RegExp(`\\b${DAY}\\b,?`, "gi"), "")
     .replace(/\b(?:topic|date|time|day|at|on|from|session|class|lesson|coach|upcoming|schedule|ist)\b\s*[:\-]?/gi, " ")
-    .replace(/^[\s\-:–|•.,()]+|[\s\-:–|•.,()]+$/g, "")
+    .replace(/^[\s\-:–|•.,]+|[\s\-:–|•.,]+$/g, "")
+    .replace(/^\(\s*|\s*\)$/g, (m, off, str: string) => ((str.match(/\(/g)?.length ?? 0) === (str.match(/\)/g)?.length ?? 0) ? m : ""))
     .replace(/\s{2,}/g, " ")
     .trim();
+}
+
+const LABEL = /^\s*[*_]*\s*(topic|subject|session|class|lesson|time|date|when|schedule|coach|trainer)\s*[*_]*\s*[:\-–]\s*(.*)$/i;
+const tidy = (v: string) => v.replace(/[*_~]/g, "").replace(/\p{Extended_Pictographic}/gu, "").replace(/\s{2,}/g, " ").trim();
+
+/** CircleChess reminder style: "Topic: ...", "Time: 03 Dec 2026, 06:00 PM (IST)", "Coach: ..." */
+function parseLabelled(lines: string[], today: Date): ParsedClass[] {
+  const out: ParsedClass[] = [];
+  let cur = null as ParsedClass | null;
+  const fresh = (): ParsedClass => ({ number: "", topic: "", date: "", time: "", coach: "" });
+  for (const line of lines) {
+    const m = line.match(LABEL);
+    if (!m) continue;
+    const key = m[1].toLowerCase();
+    const val = tidy(m[2]);
+    if (!val) continue;
+    if (key === "topic" || key === "subject") {
+      if (!cur || cur.topic) out.push((cur = fresh()));
+      cur.topic = val;
+    } else if (key === "session" || key === "class" || key === "lesson") {
+      if (!cur || cur.number) out.push((cur = fresh()));
+      const n = val.match(/\d{1,3}/);
+      if (n) cur.number = `S${+n[0]}`;
+      const rest = cleanTopic(val.replace(/^\s*(?:s(?:ession)?)?\s*[-#:.]?\s*\d{1,3}\b/i, ""));
+      if (rest && !cur.topic) cur.topic = rest;
+    } else if (key === "coach" || key === "trainer") {
+      if (!cur) out.push((cur = fresh()));
+      cur.coach = val;
+    } else {
+      if (!cur || (cur.date && key !== "time")) out.push((cur = fresh()));
+      const d = findDate(val, today);
+      const t = findTime(d ? val.replace(d.raw, " ") : val);
+      if (d && !cur.date) cur.date = d.date;
+      if (t && !cur.time) cur.time = t.time;
+    }
+  }
+  return out.filter((c) => c.date || c.topic);
 }
 
 export function parseSchedule(text: string, today = new Date()): ParsedClass[] {
@@ -79,6 +117,7 @@ export function parseSchedule(text: string, today = new Date()): ParsedClass[] {
     .split(/\r?\n/)
     .map((l) => l.replace(/^\[[^\]]*\]\s*[^:]+:\s*/, "").trim()) // strip "[03/12, 10:15] CircleChess:" from exported chats
     .filter(Boolean);
+  if (lines.some((l) => /^\s*[*_]*\s*(topic|subject)\s*[*_]*\s*[:\-–]/i.test(l))) return parseLabelled(lines, today);
   const hasMarkers = lines.some((l) => SESSION.test(l));
   const out: ParsedClass[] = [];
   let cur: (ParsedClass & { topicParts: string[] }) | null = null;

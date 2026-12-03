@@ -24,7 +24,7 @@ export function ChessClasses() {
       addLabel="Add class"
       blank={() => ({ number: `S${(rows.length ? Number(rows.at(-1)!.number.replace(/\D/g, "")) || rows.length : 0) + 1}`, topic: "", date: todayIso(), time: "", coach: rows.at(-1)?.coach ?? "", homework: "", status: "upcoming", notes: "", createdAt: Date.now() })}
       fields={[
-        { key: "number", label: "Session no.", required: true, placeholder: "S22" },
+        { key: "number", label: "Session no.", hint: "optional", placeholder: "S22" },
         { key: "topic", label: "Topic", required: true },
         { key: "date", label: "Date", type: "date", required: true },
         { key: "time", label: "Time", hint: "optional", placeholder: "5:00-5:45 PM" },
@@ -36,7 +36,8 @@ export function ChessClasses() {
       summary={(r) => (
         <>
           <p className="font-semibold">
-            {r.number}: {r.topic}
+            {r.number ? `${r.number}: ` : ""}
+            {r.topic}
             {pill(r.status, STATUS_CLS[r.status])}
           </p>
           <p className="text-xs text-muted">
@@ -49,7 +50,7 @@ export function ChessClasses() {
   );
 }
 
-type ImportRow = { number: string; topic: string; date: string; time: string; include: boolean; match?: ChessClass };
+type ImportRow = { number: string; topic: string; date: string; time: string; coach: string; include: boolean; match?: ChessClass };
 
 /** Paste the CircleChess WhatsApp message; check the preview; add or update the classes */
 function ClassImport({ existing }: { existing: ChessClass[] }) {
@@ -63,12 +64,15 @@ function ClassImport({ existing }: { existing: ChessClass[] }) {
     setErr(null);
     const parsed = parseSchedule(text);
     if (!parsed.length) return setErr("Couldn't find any classes. Each class needs at least a date, e.g. \"S22 Rook endgames 14 Dec 5 PM\".");
-    let next = existing.reduce((m, c) => Math.max(m, Number(c.number.replace(/\D/g, "")) || 0), 0);
+    const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, "");
     setRows(
       parsed.map((p) => {
-        const number = p.number || `S${++next}`;
-        const match = existing.find((c) => c.number.toUpperCase() === number.toUpperCase()) ?? (p.number ? undefined : existing.find((c) => c.date === p.date));
-        return { ...p, number: match?.number ?? number, topic: p.topic || match?.topic || "", include: true, match };
+        const match =
+          (p.number && existing.find((c) => c.number.toUpperCase() === p.number.toUpperCase())) ||
+          (!p.number && p.topic && existing.find((c) => norm(c.topic) === norm(p.topic))) ||
+          (!p.number && existing.find((c) => c.date === p.date)) ||
+          undefined;
+        return { ...p, number: p.number || match?.number || "", topic: p.topic || match?.topic || "", coach: p.coach || match?.coach || "", include: true, match };
       })
     );
   };
@@ -76,14 +80,14 @@ function ClassImport({ existing }: { existing: ChessClass[] }) {
   const save = async () => {
     if (!rows) return;
     const pick = rows.filter((r) => r.include);
-    if (pick.some((r) => !r.date || !r.topic.trim() || !r.number.trim())) return setErr("Each ticked class needs a number, topic and date.");
+    if (pick.some((r) => !r.date || !r.topic.trim())) return setErr("Each ticked class needs a topic and a date.");
     setBusy(true);
     setErr(null);
     const coach = existing.at(-1)?.coach ?? "";
     try {
       for (const r of pick) {
         const base = r.match ?? { id: newId(), coach, homework: "", status: "upcoming" as const, notes: "", createdAt: Date.now() };
-        await put("chessClasses", base.id, { ...base, number: r.number.trim(), topic: r.topic.trim(), date: r.date, time: r.time.trim() });
+        await put("chessClasses", base.id, { ...base, number: r.number.trim(), topic: r.topic.trim(), date: r.date, time: r.time.trim(), coach: r.coach.trim() || base.coach });
       }
       const upd = pick.filter((r) => r.match).length;
       showToast(`${pick.length - upd} added, ${upd} updated`);
@@ -116,7 +120,7 @@ function ClassImport({ existing }: { existing: ChessClass[] }) {
             {rows.map((r, i) => (
               <div key={i} className={`grid items-center gap-2 rounded-xl border p-2 md:grid-cols-[auto_80px_minmax(0,1fr)_150px_150px_auto] ${r.include ? "border-table/40 bg-table/5" : "border-line opacity-60"}`}>
                 <input type="checkbox" aria-label="Include" className="h-4 w-4 accent-[#2fbf4a]" checked={r.include} onChange={(e) => set(i, { include: e.target.checked })} />
-                <input aria-label="Session no." className="field px-2 py-1.5 text-sm" value={r.number} onChange={(e) => set(i, { number: e.target.value })} />
+                <input aria-label="Session no." className="field px-2 py-1.5 text-sm" placeholder="S no." value={r.number} onChange={(e) => set(i, { number: e.target.value })} />
                 <input aria-label="Topic" className="field px-2 py-1.5 text-sm" placeholder="Topic" value={r.topic} onChange={(e) => set(i, { topic: e.target.value })} />
                 <input aria-label="Date" type="date" className="field px-2 py-1.5 text-sm" value={r.date} onChange={(e) => set(i, { date: e.target.value })} />
                 <input aria-label="Time" className="field px-2 py-1.5 text-sm" placeholder="Time" value={r.time} onChange={(e) => set(i, { time: e.target.value })} />
