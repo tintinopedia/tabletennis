@@ -1,7 +1,7 @@
 # Publishes firestore.rules to Firebase (project "tintinopedia") whenever it changes on main.
 # Vercel deploys the website itself from main on its own.
 # Needs one repository secret: FIREBASE_SERVICE_ACCOUNT (the JSON key of a service account
-# with the "Firebase Rules Admin" role). Set up once; see CLAUDE.md.
+# with the "Firebase Rules Admin" and "Service Usage Consumer" roles). Set up once; see CLAUDE.md.
 name: Deploy Firestore rules
 
 on:

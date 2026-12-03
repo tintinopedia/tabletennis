@@ -10,4 +10,4 @@
 - To undo a bad release: Vercel > Deployments > Instant Rollback, or revert the commit on `main`.
 
 ## One-time setup for the rules Action
-Secret `FIREBASE_SERVICE_ACCOUNT` (GitHub > Settings > Secrets and variables > Actions) holds the JSON key of a Google Cloud service account in project `tintinopedia` with the role **Firebase Rules Admin**.
+Secret `FIREBASE_SERVICE_ACCOUNT` (GitHub > Settings > Secrets and variables > Actions) holds the JSON key of a Google Cloud service account in project `tintinopedia` with the roles **Firebase Rules Admin** and **Service Usage Consumer**.
