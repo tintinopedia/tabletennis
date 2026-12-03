@@ -19,6 +19,19 @@ const ICONS: Record<string, ReactNode> = {
       <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" />
     </I>
   ),
+  "/table-tennis": (
+    <I>
+      <circle cx="9" cy="9" r="6" />
+      <path d="m13.2 13.2 6.3 6.3" />
+      <circle cx="19" cy="5" r="1.6" />
+    </I>
+  ),
+  "/chess": (
+    <I>
+      <path d="M9 4h6M12 2v4M8.5 9.5c0-2 1.6-3.5 3.5-3.5s3.5 1.5 3.5 3.5c0 1.4-.8 2.3-1.5 3l1 5h-6l1-5c-.7-.7-1.5-1.6-1.5-3Z" />
+      <path d="M6.5 21h11M7.5 17.5h9" />
+    </I>
+  ),
   "/train": (
     <I>
       <circle cx="9" cy="9" r="5.5" />
@@ -50,7 +63,7 @@ const ICONS: Record<string, ReactNode> = {
 export function Header() {
   const { user, loading, signOut, error } = useAuth();
   const path = usePathname();
-  const tabs: [string, string][] = [["/", "Home"], ["/blog", "Blog"]];
+  const tabs: [string, string][] = [["/", "Home"], ["/table-tennis", "Table Tennis"], ["/chess", "Chess"], ["/blog", "Blog"]];
   if (user) tabs.push(["/train", "Training"], ["/mantra", "Mantra"], ["/studio", "Studio"]);
   const tab = ([href, label]: [string, string]) => (
     <Link
@@ -71,7 +84,7 @@ export function Header() {
             <img src="/brand/logo.png" alt="Tintinopedia" width={44} height={44} className="h-9 w-9 md:h-11 md:w-11" />
             <span className="leading-none">
               <span className="font-display block text-lg font-bold uppercase tracking-wide md:text-xl">Tintin</span>
-              <span className="block text-[11px] text-muted">My Table Tennis Journal</span>
+              <span className="block text-[11px] text-muted">My Journal</span>
             </span>
           </Link>
           <nav className="no-scrollbar ml-2 hidden items-center gap-1 overflow-x-auto md:flex">{tabs.map(tab)}</nav>
@@ -85,7 +98,7 @@ export function Header() {
                   </button>
                 </span>
                 <span className="md:hidden">
-                  <AccountMenu photo={user.photo} name={user.name} onSignOut={signOut} />
+                  <AccountMenu photo={user.photo} name={user.name} onSignOut={signOut} links={[["/blog", "Blog"], ["/mantra", "Mantra"]]} />
                 </span>
               </>
             ) : (
@@ -114,7 +127,7 @@ function Avatar({ photo }: { photo: string | null }) {
   );
 }
 
-function AccountMenu({ photo, name, onSignOut }: { photo: string | null; name: string; onSignOut: () => void }) {
+function AccountMenu({ photo, name, onSignOut, links }: { photo: string | null; name: string; onSignOut: () => void; links: [string, string][] }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -131,6 +144,11 @@ function AccountMenu({ photo, name, onSignOut }: { photo: string | null; name: s
       {open && (
         <div className="absolute right-0 top-11 z-40 w-52 rounded-2xl border border-line-2 bg-card p-2 shadow-2xl shadow-black/60">
           <p className="truncate px-3 py-2 text-sm font-semibold">{name}</p>
+          {links.map(([href, label]) => (
+            <Link key={href} href={href} onClick={() => setOpen(false)} className="block rounded-xl px-3 py-2.5 text-sm hover:bg-card-2">
+              {label}
+            </Link>
+          ))}
           <button onClick={onSignOut} className="w-full rounded-xl px-3 py-2.5 text-left text-sm text-bad hover:bg-card-2">
             Sign out
           </button>
@@ -142,8 +160,11 @@ function AccountMenu({ photo, name, onSignOut }: { photo: string | null; name: s
 
 /** App-style tab bar for phones */
 function BottomNav({ tabs, path }: { tabs: [string, string][]; path: string }) {
-  const order = ["/", "/train", "/blog", "/mantra", "/studio"];
-  const sorted = [...tabs].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
+  // Phones show five tabs at most; Blog and Mantra move to the account menu when signed in
+  const order = ["/", "/table-tennis", "/chess", "/train", "/blog", "/studio"];
+  const keep = tabs.length > 5 ? order.filter((h) => h !== "/blog") : order;
+  const sorted = tabs.filter(([h]) => keep.includes(h)).sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
+  const short: Record<string, string> = { "/table-tennis": "TT", "/train": "Train" };
   return (
     <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" aria-label="Main">
       <div className="mx-auto flex max-w-md">
@@ -153,7 +174,7 @@ function BottomNav({ tabs, path }: { tabs: [string, string][]; path: string }) {
             <Link key={href} href={href} className={`relative flex flex-1 flex-col items-center gap-0.5 pb-2 pt-2.5 text-[11px] font-medium transition ${on ? "text-ink" : "text-muted"}`}>
               {on && <span className="absolute top-0 h-0.5 w-8 rounded-full bg-ball" />}
               <span className={on ? "text-ball" : ""}>{ICONS[href]}</span>
-              {label}
+              {short[href] ?? label}
             </Link>
           );
         })}

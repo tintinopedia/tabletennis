@@ -1,5 +1,6 @@
 import { BUILTIN_CATALOG, PLAN_DAYS, type Level } from "./plan";
 import type { SessionEntry } from "./store";
+import { starterData } from "./chess";
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
@@ -55,4 +56,42 @@ export function demoSessions(completeUpTo = 140): Record<string, SessionEntry> {
     out[String(d.day)] = e;
   }
   return out;
+}
+
+/** Preview-mode chess and achievements sample (stored in the browser only) */
+export function demoChess() {
+  const s = starterData();
+  const start = new Date();
+  start.setDate(start.getDate() - 14);
+  while (start.getDay() !== 1) start.setDate(start.getDate() - 1);
+  s.config.startDate = iso(start);
+  const slots = [1, 2, 3, 6];
+  const dates: string[] = [];
+  const d = new Date(start);
+  while (dates.length < 6) {
+    if (slots.includes(d.getDay())) dates.push(iso(d));
+    d.setDate(d.getDate() + 1);
+  }
+  const plan = Object.fromEntries(s.plan.map((p) => [p.id, p])) as Record<string, (typeof s.plan)[number]>;
+  const rec = (i: number, date: string, extra: object) => Object.assign(plan[s.plan[i].id], { date, ...extra });
+  rec(0, dates[0], { status: "covered", coverage: [true, true], notes: "Woodpecker easy puzzles went well" });
+  rec(1, dates[1], { status: "covered", coverage: [true, true], notes: "" });
+  rec(2, dates[2], { status: "partial", coverage: [true, false], notes: "Ran out of time on Chessly" });
+  rec(3, dates[4], { status: "covered", coverage: [true, true], notes: "Staircase mate done on the Chessnut board" });
+  const t = Date.now();
+  return {
+    chessCourses: Object.fromEntries(s.courses.map((c) => [c.id, c])),
+    chessConfig: { main: s.config, chesscom: { username: "sample_player", months: 3, show: true } },
+    chessPlan: plan,
+    chessAbsences: { [dates[3]]: { date: dates[3], note: "School event", createdAt: t } },
+    chessClasses: Object.fromEntries(s.classes.map((c, i) => [c.id, i < 2 ? { ...c, status: "attended", notes: i ? "Good tactics" : "" } : c])),
+    chessGames: { g1: { date: dates[2], opponent: "Sample club player", color: "White", result: "Win", oppRating: 900, event: "Club practice", createdAt: t } },
+    chessTournaments: { t1: { name: "Sample U-9 Rapid", startDate: "2027-01-17", venue: "Sample venue", format: "Swiss 7 rounds", status: "upcoming", createdAt: t } },
+    activities: { abacus: { name: "Sample activity", description: "Preview only", order: 1, showOnHome: true, createdAt: t } },
+    achievements: {
+      a1: { activity: "tt", title: "Sample: Under-9 singles", result: "Winner", date: dates[1], level: "District", published: true, createdAt: t },
+      a2: { activity: "chess", title: "Sample: First rated rapid game", date: dates[0], published: true, createdAt: t },
+      a3: { activity: "abacus", title: "Sample: Level 2 passed", result: "Distinction", date: dates[2], published: true, createdAt: t },
+    },
+  } as Record<string, Record<string, unknown>>;
 }

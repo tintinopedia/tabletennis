@@ -1,0 +1,390 @@
+"use client";
+import { useEffect, useMemo, useState } from "react";
+import { put, subscribe } from "./store";
+import { toIso, todayIso } from "./analytics";
+
+/* ------------------------------ types ------------------------------ */
+export const AREAS = ["Opening", "Middlegame", "Endgame"] as const;
+export type Area = (typeof AREAS)[number];
+
+export type Section = { id: string; title: string };
+export type Chapter = { id: string; title: string; sections: Section[] };
+export type Course = { id: string; name: string; area: Area; source: string; url: string; chapters: Chapter[]; order: number; createdAt: number };
+
+/** One block of a practice session, linked to a course and optionally a chapter / section */
+export type Block = { area: Area; courseId: string; chapterId?: string; sectionId?: string; minutes: number; focus?: string };
+export type PlanStatus = "pending" | "covered" | "partial";
+export type PlanItem = {
+  id: string;
+  seq: number;
+  blocks: Block[];
+  status: PlanStatus;
+  date?: string; // date it was done (set when recorded)
+  coverage?: boolean[]; // per block
+  notes?: string;
+  updatedAt?: number;
+};
+export type Absence = { id: string; date: string; note?: string; createdAt: number };
+
+export type Slot = { dow: number; time: string }; // 0 = Sunday
+export type ChessConfig = { startDate: string; slots: Slot[]; openingCourses: string[]; cycle: string[]; openingMinutes: number; mainMinutes: number };
+export type ChessComConfig = { username: string; months: number; show: boolean };
+
+export type ClassStatus = "upcoming" | "attended" | "absent";
+export type ChessClass = { id: string; number: string; topic: string; date: string; time?: string; coach: string; homework?: string; status: ClassStatus; notes?: string; createdAt: number };
+export type GameResult = "Win" | "Loss" | "Draw";
+export type ChessGame = { id: string; date: string; opponent: string; oppRating?: number | null; color: "White" | "Black"; result: GameResult; event?: string; timeControl?: string; link?: string; notes?: string; createdAt: number };
+export type TournamentStatus = "upcoming" | "completed";
+export type ChessTournament = { id: string; name: string; startDate: string; endDate?: string; venue?: string; format?: string; rounds?: number | null; points?: number | null; rank?: string; status: TournamentStatus; link?: string; notes?: string; createdAt: number };
+
+export const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+export const DEFAULT_CONFIG: ChessConfig = {
+  startDate: "2026-12-07",
+  slots: [
+    { dow: 1, time: "2:30-3:30 PM" },
+    { dow: 2, time: "5:45-6:45 PM" },
+    { dow: 3, time: "6:15-7:15 PM" },
+    { dow: 6, time: "2:30-3:30 PM" },
+  ],
+  openingCourses: [],
+  cycle: [],
+  openingMinutes: 15,
+  mainMinutes: 45,
+};
+export const DEFAULT_CHESSCOM: ChessComConfig = { username: "", months: 3, show: true };
+
+/* ------------------------------ hooks ------------------------------ */
+function useRows<T>(c: Parameters<typeof subscribe>[0]) {
+  const [rows, setRows] = useState<(T & { id: string })[] | null>(null);
+  useEffect(() => subscribe<T>(c, setRows), [c]);
+  return rows;
+}
+export function useCourses() {
+  const rows = useRows<Course>("chessCourses");
+  return useMemo(() => (rows ? [...rows].sort((a, b) => AREAS.indexOf(a.area) - AREAS.indexOf(b.area) || a.order - b.order || a.createdAt - b.createdAt) : null), [rows]);
+}
+export function usePlan() {
+  const rows = useRows<PlanItem>("chessPlan");
+  return useMemo(() => (rows ? [...rows].sort((a, b) => a.seq - b.seq) : null), [rows]);
+}
+export function useAbsences() {
+  const rows = useRows<Absence>("chessAbsences");
+  return useMemo(() => (rows ? [...rows].sort((a, b) => a.date.localeCompare(b.date)) : null), [rows]);
+}
+export function useClasses() {
+  const rows = useRows<ChessClass>("chessClasses");
+  return useMemo(() => (rows ? [...rows].sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt) : null), [rows]);
+}
+export function useGames() {
+  const rows = useRows<ChessGame>("chessGames");
+  return useMemo(() => (rows ? [...rows].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt) : null), [rows]);
+}
+export function useTournaments() {
+  const rows = useRows<ChessTournament>("chessTournaments");
+  return useMemo(() => (rows ? [...rows].sort((a, b) => b.startDate.localeCompare(a.startDate)) : null), [rows]);
+}
+export function useChessConfig(): { config: ChessConfig; chesscom: ChessComConfig; ready: boolean } {
+  const rows = useRows<ChessConfig | ChessComConfig>("chessConfig");
+  return useMemo(() => {
+    const main = rows?.find((r) => r.id === "main") as ChessConfig | undefined;
+    const cc = rows?.find((r) => r.id === "chesscom") as ChessComConfig | undefined;
+    return { config: { ...DEFAULT_CONFIG, ...(main ?? {}) }, chesscom: { ...DEFAULT_CHESSCOM, ...(cc ?? {}) }, ready: !!rows };
+  }, [rows]);
+}
+
+/* --------------------------- course units -------------------------- */
+/** A unit is a section, or a chapter that has no sections */
+export type Unit = { key: string; chapterId: string; sectionId?: string; label: string };
+export function unitsOf(c: Course): Unit[] {
+  const out: Unit[] = [];
+  for (const ch of c.chapters ?? []) {
+    if (ch.sections?.length) ch.sections.forEach((s) => out.push({ key: `${ch.id}/${s.id}`, chapterId: ch.id, sectionId: s.id, label: `${ch.title} › ${s.title}` }));
+    else out.push({ key: ch.id, chapterId: ch.id, label: ch.title });
+  }
+  return out;
+}
+export const blockKey = (b: Block) => (b.sectionId ? `${b.chapterId}/${b.sectionId}` : b.chapterId ?? "");
+
+export function describeBlock(b: Block, courses: Course[]) {
+  const c = courses.find((x) => x.id === b.courseId);
+  const ch = c?.chapters.find((x) => x.id === b.chapterId);
+  const s = ch?.sections.find((x) => x.id === b.sectionId);
+  return {
+    course: c?.name ?? "Course removed",
+    url: c?.url ?? "",
+    detail: [ch?.title, s?.title].filter(Boolean).join(" › ") || (b.focus ? "" : "Continue where you left off"),
+    focus: b.focus ?? "",
+  };
+}
+
+/** Progress per course: units covered / total, using recorded sessions */
+export function courseProgress(courses: Course[], plan: PlanItem[]) {
+  return courses.map((c) => {
+    const units = unitsOf(c);
+    const covered = new Set<string>();
+    const planned = new Set<string>();
+    let sessions = 0;
+    for (const p of plan)
+      p.blocks.forEach((b, i) => {
+        if (b.courseId !== c.id) return;
+        const k = blockKey(b);
+        if (k) planned.add(k);
+        const done = p.status !== "pending" && (p.coverage?.[i] ?? p.status === "covered");
+        if (done) {
+          sessions++;
+          if (k) covered.add(k);
+        }
+      });
+    const remaining = units.filter((u) => !covered.has(u.key));
+    return { course: c, total: units.length, covered: units.filter((u) => covered.has(u.key)).length, planned: planned.size, sessions, remaining };
+  });
+}
+
+/* ---------------------------- scheduling --------------------------- */
+const addDays = (iso: string, n: number) => {
+  const d = new Date(iso + "T00:00:00");
+  d.setDate(d.getDate() + n);
+  return toIso(d);
+};
+const dowOf = (iso: string) => new Date(iso + "T00:00:00").getDay();
+
+export type Scheduled = PlanItem & { slotDate: string; slotTime: string; due: boolean; current: boolean };
+
+/**
+ * Sessions are a queue, not fixed to days. Recorded sessions keep their date; every pending
+ * session takes the next free practice slot after the latest recorded session or absence.
+ * A missed slot (absence) is not skipped: the next slot takes that session and everything shifts.
+ */
+export function schedule(plan: PlanItem[], absences: Absence[], config: ChessConfig, today = todayIso()): Scheduled[] {
+  const slotTime = (iso: string) => config.slots.find((s) => s.dow === dowOf(iso))?.time ?? "";
+  const recorded = [...plan.filter((p) => p.status !== "pending" && p.date).map((p) => p.date!), ...absences.map((a) => a.date)];
+  const used = new Set(recorded);
+  const last = recorded.sort().at(-1);
+  let cursor = config.startDate;
+  if (last && last >= cursor) cursor = addDays(last, 1);
+  const dows = new Set(config.slots.map((s) => s.dow));
+  const out: Scheduled[] = [];
+  let first = true;
+  for (const p of plan) {
+    if (p.status !== "pending") {
+      out.push({ ...p, slotDate: p.date ?? "", slotTime: p.date ? slotTime(p.date) : "", due: false, current: false });
+      continue;
+    }
+    if (!dows.size) {
+      out.push({ ...p, slotDate: "", slotTime: "", due: false, current: first });
+      first = false;
+      continue;
+    }
+    let guard = 0;
+    while ((!dows.has(dowOf(cursor)) || used.has(cursor)) && guard++ < 400) cursor = addDays(cursor, 1);
+    out.push({ ...p, slotDate: cursor, slotTime: slotTime(cursor), due: cursor <= today, current: first });
+    first = false;
+    cursor = addDays(cursor, 1);
+  }
+  return out;
+}
+
+/** Build the next n sessions from the opening rotation and the main-block cycle */
+export function generateSessions(n: number, plan: PlanItem[], courses: Course[], config: ChessConfig): PlanItem[] {
+  const last: Record<string, number> = {};
+  const unitIdx = (c: Course) => unitsOf(c);
+  for (const p of plan)
+    for (const b of p.blocks) {
+      const c = courses.find((x) => x.id === b.courseId);
+      if (!c) continue;
+      const i = unitIdx(c).findIndex((u) => u.key === blockKey(b));
+      if (i >= 0) last[c.id] = Math.max(last[c.id] ?? -1, i);
+    }
+  const nextBlock = (courseId: string | undefined, minutes: number): Block | null => {
+    const c = courses.find((x) => x.id === courseId);
+    if (!c) return null;
+    const units = unitIdx(c);
+    if (!units.length) return { area: c.area, courseId: c.id, minutes };
+    const i = (last[c.id] ?? -1) + 1;
+    if (i >= units.length) return { area: c.area, courseId: c.id, minutes, focus: "Course finished: revise or pick the next course" };
+    last[c.id] = i;
+    return { area: c.area, courseId: c.id, chapterId: units[i].chapterId, sectionId: units[i].sectionId, minutes };
+  };
+  const startSeq = plan.reduce((m, p) => Math.max(m, p.seq), 0);
+  const out: PlanItem[] = [];
+  for (let k = 1; k <= n; k++) {
+    const seq = startSeq + k;
+    const blocks: Block[] = [];
+    if (config.openingCourses.length) {
+      const b = nextBlock(config.openingCourses[(seq - 1) % config.openingCourses.length], config.openingMinutes);
+      if (b) blocks.push(b);
+    }
+    if (config.cycle.length) {
+      const b = nextBlock(config.cycle[(seq - 1) % config.cycle.length], config.mainMinutes);
+      if (b) blocks.push(b);
+    }
+    out.push({ id: String(seq).padStart(4, "0"), seq, blocks, status: "pending" });
+  }
+  return out;
+}
+
+/* ---------------------------- starter plan ------------------------- */
+const sec = (id: string, title: string): Section => ({ id, title });
+/** The plan agreed in the Chess Plan chat (2 Dec 2026). */
+export function starterData() {
+  const t = Date.now();
+  const course = (id: string, name: string, area: Area, source: string, url: string, order: number, chapters: Chapter[] = []): Course => ({ id, name, area, source, url, order, chapters, createdAt: t + order });
+  const silman: Chapter[] = [
+    {
+      id: "p1",
+      title: "Part 1: Beginners (pp 1-30)",
+      sections: [
+        sec("E1", "E1: The Staircase: K+2Q, K+Q+R, K+2R vs lone King (pp 3-9)"),
+        sec("E2", "E2: The Box: K+Q vs lone King (pp 10-13)"),
+        sec("E3", "E3: K+R vs lone King (pp 14-19)"),
+        sec("E4", "E4: Stalemate Alert + Summing Up (pp 20-24)"),
+        sec("E5", "E5: Tests and Solutions + Final Thoughts (pp 25-30)"),
+      ],
+    },
+    {
+      id: "p2",
+      title: "Part 2: Class E (pp 31-54)",
+      sections: [
+        sec("E6", "E6: What can (or cannot) mate; Bishop vs Queen; Knight vs Queen (pp 33-39)"),
+        sec("E7", "E7: Use Your King; Opposition (pp 40-44)"),
+        sec("E8", "E8: Rook-Pawns + Summing Up (pp 45-48)"),
+        sec("E9", "E9: Tests and Solutions + Final Thoughts (pp 49-54)"),
+      ],
+    },
+    {
+      id: "p3",
+      title: "Part 3: Class D (pp 55-88)",
+      sections: [
+        sec("E10", "E10: Beyond Basic Opposition (pp 57-60)"),
+        sec("E11", "E11: K+P vs K: king in front; rook-pawn draw; one square in front (pp 61-64)"),
+        sec("E12", "E12: Two squares in front; Fox in the Chicken Coop; The Deep Freeze (pp 65-69)"),
+        sec("E13", "E13: Bishop vs lone pawn; Knight vs lone pawn (pp 70-76)"),
+        sec("E14", "E14: Rook vs lone pawn + Summing Up (pp 77-80)"),
+        sec("E15", "E15: Tests and Solutions + Final Thoughts (pp 81-88)"),
+      ],
+    },
+    {
+      id: "p4",
+      title: "Part 4: Class C (pp 89-158)",
+      sections: [
+        sec("E16", "E16: K+P vs K, the quick tussle for opposition (pp 91-96)"),
+        sec("E17", "E17: Sneaking into a winning K+P vs K; doubled pawns (pp 97-102)"),
+        sec("E18", "E18: Rook-pawn stalemating; square of the pawn; outside passed pawns (pp 103-111)"),
+        sec("E19", "E19: Bishop and wrong-coloured rook-pawn (pp 112-115)"),
+        sec("E20", "E20: Knight and rook-pawn on 6th/7th; opposite-coloured bishops (pp 116-120)"),
+        sec("E21", "E21: The Lucena Position (pp 121-125)"),
+        sec("E22", "E22: The Philidor Position: passive rook, pure Philidor (pp 126-130)"),
+        sec("E23", "E23: Trap the enemy King; Queen vs pawn on 6th (pp 131-134)"),
+        sec("E24", "E24: Queen vs pawn on 7th (pp 135-138)"),
+        sec("E25", "E25: Summing Up + Tests part 1 (pp 139-150)"),
+        sec("E26", "E26: Tests part 2 + Final Thoughts (pp 151-158)"),
+      ],
+    },
+    { id: "p5", title: "Part 5: Class B (pp 159-212)", sections: [] },
+    { id: "p6", title: "Part 6: Class A (pp 213-270)", sections: [] },
+    { id: "p7", title: "Part 7: Experts (pp 271-346)", sections: [] },
+    { id: "p8", title: "Part 8: Masters (pp 347-428)", sections: [] },
+    { id: "p9", title: "Part 9: Endgames for Pure Pleasure (pp 429-524)", sections: [] },
+  ];
+  const courses: Course[] = [
+    course("london", "London System", "Opening", "", "", 1),
+    course("caro-kann", "Caro-Kann", "Opening", "", "", 2),
+    course("kid", "King's Indian Defence", "Opening", "", "", 3),
+    course("woodpecker", "The Woodpecker Method", "Middlegame", "Chessable", "https://www.chessable.com/course/10582", 4),
+    course("chessly-tactics", "Tactics Masterclass", "Middlegame", "Chessly", "", 5),
+    course("silman", "Silman's Complete Endgame Course", "Endgame", "Chessable", "", 6, silman),
+  ];
+  const config: ChessConfig = { ...DEFAULT_CONFIG, openingCourses: ["london", "caro-kann", "kid"], cycle: ["woodpecker", "chessly-tactics", "chessly-tactics", "silman"] };
+  const plan = generateSessions(24, [], courses, config);
+  const cls = (n: string, topic: string, date: string, homework: string): ChessClass => ({ id: n, number: n, topic, date, coach: "Yuvraj Singh (CircleChess)", homework, status: "upcoming", createdAt: t });
+  const classes = [
+    cls("S18", "Attacking on f7 ideas", "2026-11-30", "Chess.com: Scholar's Mate + Mate in 1. Chessnut: Attacking f2 or f7, Opening"),
+    cls("S19", "Mixed tactics, 3 moves", "2026-12-03", "Chess.com: Fork, Pin, Skewer, Discovery, Hanging Piece. Chessnut: Mate in 3, Long puzzle"),
+    cls("S20", "Drawing tactics", "2026-12-07", "Chess.com: Mate in 2. Chessnut: Equality, Defensive move"),
+    cls("S21", "King and Pawn vs King", "2026-12-10", "Chess.com: Opposition + Pawn Endgame. Chessnut: Pawn endgame, Promotion. Play K+P vs K on the board"),
+  ];
+  return { courses, config, plan, classes };
+}
+
+export async function loadStarter() {
+  const s = starterData();
+  await put("chessConfig", "main", s.config);
+  for (const c of s.courses) await put("chessCourses", c.id, c);
+  for (const p of s.plan) await put("chessPlan", p.id, p);
+  for (const c of s.classes) await put("chessClasses", c.id, c);
+}
+
+/* ------------------------------ Chess.com -------------------------- */
+export type WLD = { w: number; l: number; d: number };
+export type ChessComSummary = {
+  username: string;
+  profile: { name?: string; avatar?: string; url: string; joined?: number; lastOnline?: number; league?: string };
+  ratings: { key: string; label: string; rating: number | null; best: number | null; record: WLD }[];
+  puzzles: { highest: number | null; lowest: number | null; rushBest: number | null };
+  games: {
+    months: string[];
+    total: number;
+    record: WLD;
+    byColor: { white: WLD; black: WLD };
+    byClass: { cls: string; record: WLD }[];
+    series: { cls: string; points: { t: number; rating: number }[] }[];
+    openings: { name: string; played: number; record: WLD }[];
+    endings: { won: Record<string, number>; lost: Record<string, number>; drawn: Record<string, number> };
+    accuracy: { avg: number | null; games: number };
+    recent: { t: number; url: string; opponent: string; oppRating: number | null; color: "White" | "Black"; result: GameResult; how: string; cls: string; opening: string; accuracy: number | null; rating: number | null }[];
+  };
+  fetchedAt: number;
+};
+
+/** Sample summary for preview mode only */
+export function demoChessCom(username = "sample_player"): ChessComSummary {
+  const now = Date.now();
+  const pts = (base: number) => Array.from({ length: 30 }, (_, i) => ({ t: now - (30 - i) * 2 * 86400000, rating: Math.round(base + i * 4 + Math.sin(i) * 18) }));
+  return {
+    username,
+    profile: { name: "Preview player", url: "https://www.chess.com", joined: now - 400 * 86400000, lastOnline: now - 3600000 },
+    ratings: [
+      { key: "chess_rapid", label: "Rapid", rating: 812, best: 840, record: { w: 54, l: 41, d: 5 } },
+      { key: "chess_blitz", label: "Blitz", rating: 640, best: 702, record: { w: 20, l: 25, d: 2 } },
+      { key: "chess_bullet", label: "Bullet", rating: null, best: null, record: { w: 0, l: 0, d: 0 } },
+      { key: "chess_daily", label: "Daily", rating: 900, best: 950, record: { w: 6, l: 3, d: 0 } },
+    ],
+    puzzles: { highest: 1450, lowest: 400, rushBest: 22 },
+    games: {
+      months: ["2026/10", "2026/11", "2026/12"],
+      total: 48,
+      record: { w: 26, l: 19, d: 3 },
+      byColor: { white: { w: 15, l: 8, d: 1 }, black: { w: 11, l: 11, d: 2 } },
+      byClass: [
+        { cls: "rapid", record: { w: 20, l: 12, d: 2 } },
+        { cls: "blitz", record: { w: 6, l: 7, d: 1 } },
+      ],
+      series: [
+        { cls: "rapid", points: pts(700) },
+        { cls: "blitz", points: pts(560) },
+      ],
+      openings: [
+        { name: "London System", played: 12, record: { w: 8, l: 3, d: 1 } },
+        { name: "Caro Kann Defense", played: 9, record: { w: 4, l: 5, d: 0 } },
+        { name: "Kings Indian Defense", played: 6, record: { w: 3, l: 2, d: 1 } },
+        { name: "Italian Game", played: 5, record: { w: 2, l: 3, d: 0 } },
+      ],
+      endings: { won: { resigned: 12, checkmated: 9, timeout: 5 }, lost: { resigned: 8, checkmated: 7, timeout: 4 }, drawn: { stalemate: 2, repetition: 1 } },
+      accuracy: { avg: 71.4, games: 14 },
+      recent: Array.from({ length: 8 }, (_, i) => ({
+        t: now - i * 86400000,
+        url: "https://www.chess.com",
+        opponent: `opponent_${i + 1}`,
+        oppRating: 780 + i * 7,
+        color: i % 2 ? "Black" : "White",
+        result: (["Win", "Loss", "Win", "Draw"] as GameResult[])[i % 4],
+        how: ["checkmated", "resigned", "timeout", "repetition"][i % 4],
+        cls: "rapid",
+        opening: ["London System", "Caro Kann Defense", "Kings Indian Defense"][i % 3],
+        accuracy: i % 3 ? 68 + i : null,
+        rating: 812 - i * 5,
+      })),
+    },
+    fetchedAt: now,
+  };
+}

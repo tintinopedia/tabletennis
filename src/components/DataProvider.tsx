@@ -3,9 +3,9 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { subscribe, subscribeSessions, setDemoSeed, type SessionMap } from "@/lib/store";
 import { allDays, mergeCatalog, testIndex, type Catalog, type CodeDoc, type CustomDayDoc, type Day, type TestDef } from "@/lib/plan";
 import { DEMO_MODE } from "@/lib/firebase";
-import { demoSessions } from "@/lib/demo";
+import { demoSessions, demoChess } from "@/lib/demo";
 
-if (DEMO_MODE) setDemoSeed((c) => (c === "sessions" ? demoSessions() : null));
+if (DEMO_MODE) setDemoSeed((c) => (c === "sessions" ? demoSessions() : (demoChess()[c] ?? null)));
 
 type Data = {
   ready: boolean;
