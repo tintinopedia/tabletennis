@@ -333,12 +333,104 @@ export function viennaChapters(): Chapter[] {
   ].map((t, i) => ({ id: `v${i + 1}`, title: `Chapter ${i + 1}: ${t}`, sections: [] }));
 }
 
+/* ------------------------------ Seal the Deal ----------------------------- */
+/**
+ * Seal the Deal: How to Gain and Convert Middlegame Advantages (Chessable, FM Dalton Perrine), added 3 Dec 2026.
+ * 45-min sessions by topic: theory lessons, games in groups, then the chapter's puzzles; tests 10 positions a session.
+ * Reference Games (a repeat of the course games) is left out of the plan.
+ */
+export function sealChapters(): Chapter[] {
+  const tests = (n: number, intro: string) => {
+    const out: Section[] = [];
+    for (let a = 1; a <= n; a += 10) out.push(sec(`t${a}`, `${a === 1 ? `${intro} + ` : ""}Positions ${a}-${Math.min(a + 9, n)}`));
+    return out;
+  };
+  return [
+    { id: "intro", title: "Introduction", sections: [sec("a", "Welcome; Static vs. Dynamic Advantages; No Need to Rush!")] },
+    {
+      id: "c1",
+      title: "1) Tools to Convert Advantages",
+      sections: [
+        sec("a", "Tools to Convert Advantages; Moldagali - Pourramezanali; Kamsky - Kessler; Haldorsen - Hendrikse"),
+        sec("b", "van Dael - Nguyen; Gan-Erdene - Vocaturo; Yip - Sultana; Karimov - Cori, up to Stop Your Opponent's Idea"),
+        sec("c", "Stop Your Opponent's Idea; Tabatabaei - Ribera Vega; Aulin-Jansson - Santos Latasa; de Jong - Cahen"),
+        sec("d", "Carlsen - Nigmatov; Manukyan - Carlsen; Kamsky - Kessler; Ivic - de Vogel; Markina - Pisar; Kramnik - Cuenca"),
+      ],
+    },
+    {
+      id: "c2",
+      title: "2) King Safety",
+      sections: [
+        sec("a", "Definition #1 and #2; How to Gain This Advantage; Blueprint to Convert"),
+        sec("b", "Jobava - Fishchuk; Izbekova - Voit; Megaranto - Shonazarov"),
+        sec("c", "Rogers - Perrine; Kazakouski - Krums; Soares - Fier"),
+        sec("d", "De Silva - Carlsen; Carlsen - Nigmatov; puzzles: Two Advantages with One Move, An Exposed King"),
+      ],
+    },
+    {
+      id: "c3",
+      title: "3) Material Advantage",
+      sections: [
+        sec("a", "Definition; How to Gain this Advantage; Blueprint to Convert; Firouzja - Schnaider"),
+        sec("b", "So - Huber #1 to #4; Devallee - Lagarde"),
+        sec("c", "Kruckenhauser - So; Gokerkan - Bjornsson; Perrine - Ramirez"),
+        sec("d", "Vallejo Pons - Tissir; Perrine - Paragua; Carlsen - Cuenca"),
+        sec("e", "Puzzles: Creating a Passed Pawn to A Powerful Rook (9 positions)"),
+      ],
+    },
+    {
+      id: "c4",
+      title: "4) Bishop Pair",
+      sections: [
+        sec("a", "Definition; How to Gain This Advantage; Blueprint to Convert"),
+        sec("b", "Nyzhnyk - Perrine #1 to #3; Aczel - Gunyecz"),
+        sec("c", "Lebedev - Zakaryan; Singh Sahib - Le Quang Liem; Nisipeanu - Ribstein"),
+        sec("d", "Puzzles: Ruy Lopez Inaccuracy; Using an In-Between Move; A Dominant Knight; Pranav - Erigaisi; Mikhalevski - Naoumis"),
+      ],
+    },
+    {
+      id: "c5",
+      title: "5) Space Advantage",
+      sections: [
+        sec("a", "Definition; How to Gain This Advantage; Blueprint to Convert; Carlsen - Babazada"),
+        sec("b", "Yu Yangyi - Webb; Sadhwani - Casadio"),
+        sec("c", "Venkatesh - Arnav; So - Ekdyshman"),
+        sec("d", "Perrine - Rodriguez Rivero; Valderrama Quiceno; Perrine - Serna"),
+        sec("e", "Puzzles: How to Recapture? to Grunfeld Space Advantage (10 positions)"),
+      ],
+    },
+    {
+      id: "c6",
+      title: "6) Pawn Weakness",
+      sections: [
+        sec("a", "Definition; Example #1 and #2; How to Gain This Advantage; Blueprint to Convert"),
+        sec("b", "Li - Xie; Carlsen - Cuenca; Bjorge - Bluebaum"),
+        sec("c", "Tan - Fataliyeva; Gretarsson; Mammadova - Narva; Idani - Rahman"),
+        sec("d", "Puzzles: Creating Doubled Pawns; Play Against an Isolated Pawn; Kallerholm - Wedberg; Kravtsiv - Mika; Duncan - Fedorchuk"),
+      ],
+    },
+    {
+      id: "c7",
+      title: "7) Putting It All Together",
+      sections: [
+        sec("a", "Introduction; Gaining Advantages; If... Then..."),
+        sec("b", "Training Positions; Valdes Romero - Leticia"),
+        sec("c", "Soares - Duran Vega; Yu Yangyi - Vokhidov; Carlsen - Cuenca; Perrine - Oberoi"),
+        sec("d", "Bachmann - Eljanov; Navara - Santos Ruiz; puzzles: Gaining Space with Tempo, Multiple Threats, White Can't Hold It Together"),
+      ],
+    },
+    { id: "c8", title: "8) Test: Gain the Advantage (75 positions)", sections: tests(75, "Introduction") },
+    { id: "c9", title: "9) Test: Convert the Advantage (75 positions)", sections: tests(75, "Introduction") },
+  ];
+}
+
 /* --------------------------- plan updates -------------------------- */
 /** Course chapters agreed after the starter plan; applied once to the stored courses */
 const COURSE_UPDATES: { match: (c: Course) => boolean; chapters: () => Chapter[]; source?: string }[] = [
   { match: (c) => c.id === "london" || /london/i.test(c.name), chapters: londonChapters, source: "Chessly" },
   { match: (c) => c.id === "caro-kann" || /caro/i.test(c.name), chapters: caroChapters, source: "Chessly" },
   { match: (c) => c.id === "vienna" || /vienna/i.test(c.name), chapters: viennaChapters, source: "Chessly" },
+  { match: (c) => c.id === "seal-the-deal" || /seal the deal/i.test(c.name), chapters: sealChapters, source: "Chessable" },
   { match: (c) => c.id === "kid" || /king'?s indian/i.test(c.name), chapters: kidChapters, source: "Chessly" },
   { match: (c) => c.id === "woodpecker" || /woodpecker/i.test(c.name), chapters: woodpeckerChapters },
   { match: (c) => c.id === "chessly-tactics" || (/tactics masterclass/i.test(c.name) && /chessly/i.test(`${c.source} ${c.name}`)) || /tactics masterclass/i.test(c.name), chapters: chesslyChapters },
@@ -357,7 +449,11 @@ export const pendingCourseUpdates = (courses: Course[]) =>
 /** Agreed courses not yet in the stored list (matched by id or name) */
 export const missingCourses = (courses: Course[]) => {
   if (!courses.length) return [];
-  return starterData().courses.filter((s) => s.id === "vienna" && !courses.some((c) => c.id === s.id || /vienna/i.test(c.name)));
+  const later: [string, RegExp][] = [
+    ["vienna", /vienna/i],
+    ["seal-the-deal", /seal the deal/i],
+  ];
+  return starterData().courses.filter((s) => later.some(([id, re]) => s.id === id && !courses.some((c) => c.id === id || re.test(c.name))));
 };
 
 /** Agreed opening rotation (3 Dec 2026): London System and King's Indian Defence alternate */
@@ -463,6 +559,7 @@ export function starterData() {
     course("vienna", "1.e4 Gotham Style Part 1: The Vienna", "Opening", "Chessly", "", 3.5, viennaChapters()),
     course("woodpecker", "The Woodpecker Method", "Middlegame", "Chessable", "https://www.chessable.com/course/10582", 4, woodpeckerChapters()),
     course("chessly-tactics", "Tactics Masterclass", "Middlegame", "Chessly", "", 5, chesslyChapters()),
+    course("seal-the-deal", "Seal the Deal: How to Gain and Convert Middlegame Advantages", "Middlegame", "Chessable", "https://www.chessable.com/course/263577", 5.5, sealChapters()),
     course("silman", "Silman's Complete Endgame Course", "Endgame", "Chessable", "", 6, silman),
   ];
   const config: ChessConfig = { ...DEFAULT_CONFIG, openingCourses: ["london", "kid"], cycle: ["woodpecker", "chessly-tactics", "chessly-tactics", "silman"] };
