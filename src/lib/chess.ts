@@ -7,12 +7,12 @@ import { toIso, todayIso } from "./analytics";
 export const AREAS = ["Opening", "Middlegame", "Endgame"] as const;
 export type Area = (typeof AREAS)[number];
 
-export type Section = { id: string; title: string };
+export type Section = { id: string; title: string; session?: string }; // sections sharing a `session` id (in a row) are planned as one session
 export type Chapter = { id: string; title: string; sections: Section[] };
 export type Course = { id: string; name: string; area: Area; source: string; url: string; chapters: Chapter[]; order: number; createdAt: number };
 
 /** One block of a practice session, linked to a course and optionally a chapter / section */
-export type Block = { area: Area; courseId: string; chapterId?: string; sectionId?: string; minutes: number; focus?: string };
+export type Block = { area: Area; courseId: string; chapterId?: string; sectionId?: string; toChapterId?: string; toSectionId?: string; minutes: number; focus?: string };
 export type PlanStatus = "pending" | "covered" | "partial";
 export type PlanItem = {
   id: string;
@@ -94,25 +94,61 @@ export function useChessConfig(): { config: ChessConfig; chesscom: ChessComConfi
 
 /* --------------------------- course units -------------------------- */
 /** A unit is a section, or a chapter that has no sections */
-export type Unit = { key: string; chapterId: string; sectionId?: string; label: string };
+export type Unit = { key: string; chapterId: string; sectionId?: string; toChapterId?: string; toSectionId?: string; label: string };
 export function unitsOf(c: Course): Unit[] {
   const out: Unit[] = [];
+  let group = "";
   for (const ch of c.chapters ?? []) {
-    if (ch.sections?.length) ch.sections.forEach((s) => out.push({ key: `${ch.id}/${s.id}`, chapterId: ch.id, sectionId: s.id, label: `${ch.title} › ${s.title}` }));
-    else out.push({ key: ch.id, chapterId: ch.id, label: ch.title });
+    if (!ch.sections?.length) {
+      out.push({ key: ch.id, chapterId: ch.id, label: ch.title });
+      group = "";
+      continue;
+    }
+    for (const s of ch.sections) {
+      const last = out[out.length - 1];
+      if (s.session && s.session === group && last) {
+        last.toChapterId = ch.id;
+        last.toSectionId = s.id;
+        last.label += ` · ${s.title}`;
+        continue;
+      }
+      group = s.session ?? "";
+      out.push({ key: `${ch.id}/${s.id}`, chapterId: ch.id, sectionId: s.id, label: `${ch.title} › ${s.title}` });
+    }
   }
   return out;
 }
 export const blockKey = (b: Block) => (b.sectionId ? `${b.chapterId}/${b.sectionId}` : b.chapterId ?? "");
 
+/** Sections from a block's first section to its last (a block can span several sections, even across chapters) */
+function blockSections(c: Course | undefined, b: Block) {
+  if (!c || !b.sectionId) return [];
+  const flat = (c.chapters ?? []).flatMap((ch) => (ch.sections ?? []).map((s) => ({ ch, s })));
+  const i = flat.findIndex((x) => x.ch.id === b.chapterId && x.s.id === b.sectionId);
+  if (i < 0) return [];
+  const j = b.toSectionId ? flat.findIndex((x) => x.ch.id === b.toChapterId && x.s.id === b.toSectionId) : i;
+  return flat.slice(i, Math.max(i, j) + 1);
+}
+
 export function describeBlock(b: Block, courses: Course[]) {
   const c = courses.find((x) => x.id === b.courseId);
   const ch = c?.chapters.find((x) => x.id === b.chapterId);
-  const s = ch?.sections.find((x) => x.id === b.sectionId);
+  const secs = blockSections(c, b);
+  let detail = "";
+  if (secs.length > 1) {
+    const parts: string[] = [];
+    for (const x of secs) {
+      const head = `${x.ch.title} › `;
+      const prev = parts.length ? parts[parts.length - 1] : "";
+      if (prev.startsWith(head)) parts[parts.length - 1] = `${prev} · ${x.s.title}`;
+      else parts.push(head + x.s.title);
+    }
+    detail = parts.join(" + ");
+  } else detail = [ch?.title, secs[0]?.s.title].filter(Boolean).join(" › ");
   return {
     course: c?.name ?? "Course removed",
     url: c?.url ?? "",
-    detail: [ch?.title, s?.title].filter(Boolean).join(" › ") || (b.focus ? "" : "Continue where you left off"),
+    detail: detail || (b.focus ? "" : "Continue where you left off"),
     focus: b.focus ?? "",
   };
 }
@@ -204,7 +240,8 @@ export function generateSessions(n: number, plan: PlanItem[], courses: Course[],
     const i = (last[c.id] ?? -1) + 1;
     if (i >= units.length) return { area: c.area, courseId: c.id, minutes, focus: "Course finished: revise or pick the next course" };
     last[c.id] = i;
-    return { area: c.area, courseId: c.id, chapterId: units[i].chapterId, sectionId: units[i].sectionId, minutes };
+    const u = units[i];
+    return { area: c.area, courseId: c.id, chapterId: u.chapterId, sectionId: u.sectionId, ...(u.toSectionId ? { toChapterId: u.toChapterId, toSectionId: u.toSectionId } : {}), minutes };
   };
   const startSeq = plan.reduce((m, p) => Math.max(m, p.seq), 0);
   const out: PlanItem[] = [];
@@ -342,7 +379,7 @@ export function viennaChapters(): Chapter[] {
  */
 export function sealChapters(): Chapter[] {
   const g = (name: string, n = 1) => (n === 1 ? [name] : Array.from({ length: n }, (_, i) => `${name} (${i + 1})`));
-  const pos = (label: string, n: number) => Array.from({ length: n }, (_, i) => `${label} ${i + 1}`);
+  const num = (label: string, xs: string[]) => xs.map((x) => (x.startsWith("#") ? `${label} ${x}` : x));
   const raw: [string, string, string[]][] = [
     ["intro", "Introduction", ["Welcome to Seal the Deal", "Static vs. Dynamic Advantages", "No Need to Rush!"]],
     [
@@ -506,8 +543,8 @@ export function sealChapters(): Chapter[] {
         "White Can't Hold It Together",
       ],
     ],
-    ["c8", "8) Test: Gain the Advantage", ["Test: Gain the Advantage - Introduction", ...pos("Gaining an Advantage", 75)]],
-    ["c9", "9) Test: Convert the Advantage", ["Test: Convert the Advantage - Introduction", ...pos("Converting an Advantage", 75)]],
+    ["c8", "8) Test: Gain the Advantage", ["Test: Gain the Advantage - Introduction", ...num("Gaining an Advantage", ["Spencer Lehmann - Dalton Perrine", "#2", "Dalton Perrine - Neeraj Harish", "#4", "#5", "Raunak Sadhwani - Niccolo Casadio (1)", "Raunak Sadhwani - Niccolo Casadio (2)", "#8", "Samuel Shankland - Varuzhan Akobian", "Dalton Perrine - Aakaash Meduri", "Hikaru Nakamura - Hovhannes Gabuzyan", "#12", "Roberto Junio Brito Molina - Hector", "Alireza Firouzja - Ilan Schnaider (1)", "Alireza Firouzja - Ilan Schnaider (2)", "Augustin Droin - Mathieu Barbaras", "Leonardo Valdes Romero - Olga Leticia", "#18", "#19", "Mikhail Antipov - Alexandr Predke", "Fernando Peralta - Ricardo Lopez", "Magnus Carlsen - Noki102", "Alexander Rustemov - Jonas Buhl Bjerre", "#24", "Cyprian Mulawa - Jan Przybylski", "Chloe Gaw - Dalton Perrine", "Lennert Lenaerts - Vincent Keymer", "#28", "Sargis Manukyan - Magnus Carlsen", "Pauline Guichard - Lela Javakhishvili", "Dalton Perrine - Jonathan Kogen", "Dmitry Andreikin - Aryan Tari", "Osman Saraci - Matej Sebenik", "Dalton Perrine - Megan Paragua", "#35", "Ivan Schitco - Dalton Perrine", "#37", "Jaime Santos Latasa - Martyn Kravtsiv", "#39", "#40", "Grigoriy Oparin - Mykola Korchynskyi", "Chris Baker - Guenter Hoebarth", "Alonso Zapata - Paulina Adriana", "#44", "Magnus Carlsen - Rudik Makarian", "Mukhammadzokhid Suyarov - Valentin", "Teimour Radjabov - Neuris Delgado", "Gil Barak - Kirill Shevchenko", "#49", "Armend Budima - Ivan Saric", "#51", "Arjun Erigaisi - Tuna Ozates", "Magnus Carlsen - Ravi Haria", "Dalton Perrine - Tigran Harutyunian", "#55", "Maxime Vachier-Lagrave - Rameshbabu", "Ivano Sundac - Gabriel Katic", "#58", "Paul Richter - Magnus Carlsen", "Jorden van Foreest - Robert Hovhannisyan", "Dennis Wagner - Dave Ledger", "#62", "Chloe Gaw - Dalton Perrine (2)", "Arjun Erigaisi - Igor Vakhlamov", "#65", "#66", "#67", "Marin Bosiocic - Luca Jr Moroni", "#69", "Dalton Perrine - Vishva Nanugonda", "#71", "#72", "Susanto Megaranto - Orash Shonazarov", "#74", "Hikaru Nakamura - Artem Koval"])]],
+    ["c9", "9) Test: Convert the Advantage", ["Test: Convert the Advantage - Introduction", ...num("Converting an Advantage", ["Vugar Asadli - Nodirbek Abdusattorov", "#2", "Fernando Peralta - Ricardo Lopez (1)", "Fernando Peralta - Ricardo Lopez (2)", "#5", "#6", "Runar Sigurpalsson - Vahap Sanal (1)", "Runar Sigurpalsson - Vahap Sanal (2)", "Dmitry Gurevich - Magnus Carlsen", "Denis Shmeliov - Dalton Perrine (1)", "Denis Shmeliov - Dalton Perrine (2)", "Alexander Donchenko - Teodor-Mihai", "Gil Barak - Kirill Shevchenko (1)", "Gil Barak - Kirill Shevchenko (2)", "Ivano Sundac - Gabriel Katic", "Augustin Droin - Mathieu Barbaras", "#17", "DominguezOnYoutube - MagnusCarlsen", "#19", "#20", "Wesley So - Irina Krush (1)", "Wesley So - Irina Krush (2)", "Pauline Guichard - Lela Javakhishvili", "Yu Yangyi - Shamsiddin Vokhidov (1)", "Yu Yangyi - Shamsiddin Vokhidov (2)", "#26", "Manuel Petrosyan - Andrey Esipenko", "Jaloliddin Ilkhomi - Magnus Carlsen (1)", "Jaloliddin Ilkhomi - Magnus Carlsen (2)", "Jaloliddin Ilkhomi - Magnus Carlsen (3)", "#31", "#32", "Antoine Kassis - Yuriy Kuzubov", "Leonardo Tristan - Juan Manuel Sosa", "Hikaru Nakamura - Hovhannes Gabuzyan", "Johan-Sebastian Christiansen - Maxi", "Raunak Sadhwani - Niccolo Casadio", "Ivan Shepel - Danila Sutormin (1)", "Ivan Shepel - Danila Sutormin (2)", "Ivan Shepel - Danila Sutormin (3)", "#41", "Paul Richter - Magnus Carlsen (1)", "Paul Richter - Magnus Carlsen (2)", "Dalton Perrine - Aakaash Meduri", "Samuel Shankland - Ian Nepomniachtchi (1)", "Samuel Shankland - Ian Nepomniachtchi (2)", "#47", "Vladimir Fedoseev - Nati Ribshtein", "Dalton Perrine - Jayaram Ashwin", "Nils Grandelius - Aleksandar Indjic", "Amin Tabatabaei - Serni Ribera Vega (1)", "Amin Tabatabaei - Serni Ribera Vega (2)", "#53", "#54", "Borna Derakhshani - Venkatesh Pranav (1)", "Borna Derakhshani - Venkatesh Pranav (2)", "Magnus Carlsen - Eric Rosen (1)", "Magnus Carlsen - Eric Rosen (2)", "#59", "#60", "Matthieu Cornette - Andres Luque (1)", "Matthieu Cornette - Andres Luque (2)", "#63", "#64", "Michael Mulyar - Adhvaith Rajanish", "#66", "Axel Bachmann - Mikhail Pesotskiy", "Laurin Perkampus - Markus Ragger", "#69", "Magnus Carlsen - Ravi Haria", "Magnus Carlsen - Sri J. Ramya", "#72", "Samuel Shankland - Varuzhan Akobian", "#74", "Anand Pranav - Maroun Tomb"])]],
     [
       "ref",
       "Reference Games",
@@ -597,7 +634,42 @@ export function sealChapters(): Chapter[] {
       ],
     ],
   ];
-  return raw.map(([id, title, lessons]) => ({ id, title, sections: lessons.map((t, i) => sec(`l${i + 1}`, t)) }));
+  const chapters: Chapter[] = raw.map(([id, title, lessons]) => ({ id, title, sections: lessons.map((t, i) => sec(`l${i + 1}`, t)) }));
+
+  /* Session grouping agreed 3-4 Dec 2026:
+     1) Introduction + Chapter 1 up to "Moldagali - Pourramezanali (2)" = session 1
+     2) Then 4 lessons a session, chapter by chapter, through Pawn Weakness
+     3) Putting It All Together: 2 lessons a session
+     4) Tests: the game(s) and the "Advantage #" positions that follow them = one session
+     5) Reference Games: 2 games a session */
+  let n = 0;
+  const tag = (secs: Section[], size: number) => secs.forEach((x, i) => (x.session = `s${n + Math.floor(i / size) + 1}`)) ;
+  const byId = (id: string) => chapters.find((c) => c.id === id)!;
+  n = 0;
+  byId("intro").sections.forEach((x) => (x.session = "s1"));
+  byId("c1").sections.slice(0, 3).forEach((x) => (x.session = "s1"));
+  n = 1;
+  const chunk = (secs: Section[], size: number) => {
+    tag(secs, size);
+    n += Math.ceil(secs.length / size);
+  };
+  chunk(byId("c1").sections.slice(3), 4);
+  for (const id of ["c2", "c3", "c4", "c5", "c6"]) chunk(byId(id).sections, 4);
+  chunk(byId("c7").sections, 2);
+  for (const id of ["c8", "c9"]) {
+    const isPos = (t: string) => / #\d+$/.test(t);
+    let prevPos = false;
+    let first = true;
+    for (const x of byId(id).sections) {
+      const intro = / - Introduction$/.test(x.title);
+      if (first || (!intro && !isPos(x.title) && prevPos)) n++;
+      first = false;
+      x.session = `s${n}`;
+      prevPos = isPos(x.title);
+    }
+  }
+  chunk(byId("ref").sections, 2);
+  return chapters;
 }
 
 /* --------------------------- plan updates -------------------------- */
@@ -619,7 +691,8 @@ export const pendingCourseUpdates = (courses: Course[]) =>
     if (!u) return false;
     const want = u.chapters();
     const have = c.chapters ?? [];
-    return have.length !== want.length || have.some((ch, i) => ch.id !== want[i].id || (ch.sections ?? []).length !== want[i].sections.length);
+    const sig = (chs: Chapter[]) => JSON.stringify(chs.map((ch) => [ch.id, ch.title, (ch.sections ?? []).map((x) => [x.id, x.title, x.session ?? ""])]));
+    return sig(have) !== sig(want);
   });
 
 /** Agreed courses not yet in the stored list (matched by id or name) */
