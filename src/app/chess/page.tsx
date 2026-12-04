@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { Toast, useToast } from "@/components/ui";
-import { BlockList, PracticeUpdate, fmtSlot, AREA_CLS } from "@/components/chess/Blocks";
+import { BlockList, CompletedEdit, PracticeUpdate, fmtSlot, useBlockConfirm, AREA_CLS } from "@/components/chess/Blocks";
 import { ChessComPanel, useChessCom } from "@/components/chess/ChessComPanel";
 import { ChessProfileCard } from "@/components/chess/ChessProfileCard";
 import { put, saveError } from "@/lib/store";
@@ -32,6 +32,8 @@ export default function ChessPage() {
   const cc = useChessCom(chesscom.show || user ? chesscom.username : "", chesscom.months);
   const [tab, setTab] = useState<Tab>("practice");
   const [toast, showToast] = useToast();
+  const confirm = useBlockConfirm(showToast);
+  const [editing, setEditing] = useState<string | null>(null);
 
   const sched = useMemo(() => schedule(plan ?? [], absences ?? [], config), [plan, absences, config]);
   if (!courses || !plan || !absences || !classes || !games || !tournaments || !ready) return <p className="py-20 text-center text-muted">Loading the chess journal…</p>;
@@ -92,8 +94,9 @@ export default function ChessPage() {
                   Session #{current.seq} · {current.slotDate ? dLong(current.slotDate) : "Add practice slots in Studio"} {current.slotTime && `· ${current.slotTime}`}
                 </p>
                 <div className="mt-3">
-                  <BlockList item={current} courses={courses} />
+                  <BlockList item={current} courses={courses} busy={confirm.busy} onToggle={user ? (i, v) => confirm.toggle(current, i, v) : undefined} />
                 </div>
+                {user && <p className="mt-2 text-xs text-muted">Switch each part to Done as you finish it. When every part is done, the session moves to Completed.</p>}
                 {user ? <PracticeUpdate key={current.id + current.slotDate} item={current} courses={courses} onDone={showToast} /> : current.due && <p className="mt-3 text-xs text-muted">Ahaan updates this after the session.</p>}
               </>
             ) : (
@@ -151,7 +154,7 @@ export default function ChessPage() {
             {/* Upcoming */}
             <section className="card p-5">
               <h2 className="font-display text-2xl font-bold uppercase">Upcoming</h2>
-              <p className="text-sm text-muted">A missed session moves to the next slot, so these dates can shift.</p>
+              <p className="text-sm text-muted">A missed session moves to the next slot, so these dates can shift.{user ? " Confirm each part when it is done." : ""}</p>
               <ol className="mt-3 divide-y divide-line">
                 {pending.slice(1, 9).map((s) => (
                   <li key={s.id} className="flex gap-3 py-3">
@@ -160,7 +163,7 @@ export default function ChessPage() {
                       <span className="text-xs text-muted">#{s.seq}</span>
                     </span>
                     <div className="min-w-0 flex-1">
-                      <BlockList item={s} courses={courses} />
+                      <BlockList item={s} courses={courses} busy={confirm.busy} onToggle={user ? (i, v) => confirm.toggle(s, i, v) : undefined} />
                     </div>
                   </li>
                 ))}
@@ -192,8 +195,19 @@ export default function ChessPage() {
                           <span className="text-xs text-muted">#{r.s.seq}</span>
                         </span>
                         <div className="min-w-0 flex-1">
-                          <BlockList item={r.s} courses={courses} showCoverage />
-                          {r.s.notes && <p className="mt-1.5 text-sm text-ink-2">“{r.s.notes}”</p>}
+                          {editing === r.s.id ? (
+                            <CompletedEdit item={r.s} courses={courses} onClose={() => setEditing(null)} onDone={showToast} />
+                          ) : (
+                            <>
+                              <BlockList item={r.s} courses={courses} showCoverage />
+                              {r.s.notes && <p className="mt-1.5 text-sm text-ink-2">“{r.s.notes}”</p>}
+                              {user && (
+                                <button className="mt-1.5 text-xs font-semibold text-[#8fbcf3] hover:underline" onClick={() => setEditing(r.s!.id)}>
+                                  Edit
+                                </button>
+                              )}
+                            </>
+                          )}
                         </div>
                       </li>
                     )

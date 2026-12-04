@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { Toast, useToast } from "../ui";
-import { BlockList, PracticeUpdate, fmtSlot } from "./Blocks";
+import { BlockList, PracticeUpdate, fmtSlot, useBlockConfirm } from "./Blocks";
 import { schedule, useAbsences, useChessConfig, useCourses, usePlan } from "@/lib/chess";
 
 /** Training > Chess: the session due now (mark covered / partial / absent) and the next few sessions */
@@ -12,6 +12,7 @@ export function ChessTrainer() {
   const absences = useAbsences();
   const { config, ready } = useChessConfig();
   const [toast, showToast] = useToast();
+  const confirm = useBlockConfirm(showToast);
   const sched = useMemo(() => schedule(plan ?? [], absences ?? [], config), [plan, absences, config]);
   if (!courses || !plan || !absences || !ready) return <p className="py-10 text-center text-muted">Loading the chess plan…</p>;
   const pending = sched.filter((s) => s.status === "pending");
@@ -34,7 +35,7 @@ export function ChessTrainer() {
               Session #{current.seq} · {current.slotDate ? fmtSlot(current.slotDate) : "Add practice slots in Studio"} {current.slotTime && `· ${current.slotTime}`} · {done} done so far
             </p>
             <div className="mt-3">
-              <BlockList item={current} courses={courses} />
+              <BlockList item={current} courses={courses} busy={confirm.busy} onToggle={(i, v) => confirm.toggle(current, i, v)} />
             </div>
             <PracticeUpdate key={current.id + current.slotDate} item={current} courses={courses} onDone={showToast} />
           </>
@@ -61,7 +62,7 @@ export function ChessTrainer() {
                   <span className="text-xs text-muted">#{s.seq}</span>
                 </span>
                 <div className="min-w-0 flex-1">
-                  <BlockList item={s} courses={courses} />
+                  <BlockList item={s} courses={courses} busy={confirm.busy} onToggle={(i, v) => confirm.toggle(s, i, v)} />
                 </div>
               </li>
             ))}
