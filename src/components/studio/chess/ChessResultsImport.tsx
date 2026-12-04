@@ -147,6 +147,45 @@ export function ChessResultsImport() {
   };
 
   const busy = step !== "idle";
+  // chess-results games already imported whose tournament is not in the Tournaments tab yet
+  const missing = (() => {
+    const by = new Map<string, ChessGame[]>();
+    for (const g of games) {
+      const m = g.source === "chess-results" && g.id.match(/^cr-(\d+)-/);
+      if (!m || tournaments.some((t) => t.id === `cr-${m[1]}`)) continue;
+      by.set(m[1], [...(by.get(m[1]) ?? []), g]);
+    }
+    return [...by.entries()];
+  })();
+  const addMissing = async () => {
+    setStep("save");
+    try {
+      for (const [tnr, gs] of missing) {
+        const dates = gs.map((g) => g.date).sort();
+        const points = gs.reduce((sum, g) => sum + (g.result === "Win" ? 1 : g.result === "Draw" ? 0.5 : 0), 0);
+        const end = dates[dates.length - 1];
+        await put("chessTournaments", `cr-${tnr}`, {
+          name: (gs[0].event ?? "").replace(/\s·\s*Round \d+$/, "") || `Tournament ${tnr}`,
+          startDate: dates[0],
+          endDate: end,
+          venue: "",
+          format: "",
+          rounds: Math.max(gs.length, ...gs.map((g) => g.round ?? 0)),
+          points,
+          rank: "",
+          status: end <= new Date().toISOString().slice(0, 10) ? "completed" : "upcoming",
+          link: gs[0].link ?? "",
+          notes: "",
+          createdAt: Date.now(),
+        } satisfies Omit<ChessTournament, "id">);
+      }
+      showToast(`${missing.length} tournament${missing.length === 1 ? "" : "s"} added`);
+    } catch (e) {
+      setErr(saveError(e));
+    }
+    setStep("idle");
+  };
+
   const allRounds = (list ?? []).flatMap((t) =>
     (t.rounds ?? []).map((r) => ({ t, r, id: gameId(t, r) })),
   );
@@ -159,9 +198,20 @@ export function ChessResultsImport() {
       </h2>
       <p className="text-sm text-muted">
         Finds Ahaan&apos;s rated tournaments on chess-results.com by FIDE ID and
-        brings in each round (opponent, rating, colour, result). Re-running adds
-        only new rounds; notes are kept.
+        brings in each round (opponent, rating, colour, result). Each tournament
+        is also added to the Tournaments tab. Re-running adds only new rounds;
+        notes are kept.
       </p>
+      {missing.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-ball/40 bg-ball/5 p-3 text-sm">
+          <span className="flex-1">
+            {missing.length} imported tournament{missing.length === 1 ? " is" : "s are"} not in the Tournaments tab yet.
+          </span>
+          <button disabled={busy} className="btn btn-primary !py-1.5" onClick={addMissing}>
+            Add to Tournaments
+          </button>
+        </div>
+      )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <input
           className="field w-40 px-3 py-2"
