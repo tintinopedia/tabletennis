@@ -195,7 +195,13 @@ export default function ChessPage() {
                         <span className="rounded-full bg-bad-soft px-2 py-0.5 text-xs font-semibold text-bad">Not attended</span>
                         {r.a.note && <span className="mt-1 block text-ink-2">“{r.a.note}”</span>}
                         {user && (
-                          <button className="ml-2 text-xs font-semibold text-[#8fbcf3] hover:underline" onClick={() => remove("chessAbsences", r.a!.id).then(() => showToast("Undone. The session is back on that day."), (e) => showToast(saveError(e)))}>
+                          <button
+                            className="ml-2 text-xs font-semibold text-[#8fbcf3] hover:underline"
+                            onClick={() => {
+                              if (window.confirm(`Undo "not attended" on ${fmtSlot(r.a!.date)}? The session goes back to that day.`))
+                                remove("chessAbsences", r.a!.id).then(() => showToast("Undone. The session is back on that day."), (e) => showToast(saveError(e)));
+                            }}
+                          >
                             Undo
                           </button>
                         )}

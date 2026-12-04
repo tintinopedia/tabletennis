@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { Toast, useToast } from "../ui";
-import { BlockList, NotAttended, PracticeUpdate, fmtSlot, useBlockConfirm } from "./Blocks";
+import { BlockList, NotAttended, PracticeUpdate, RecentLog, fmtSlot, useBlockConfirm } from "./Blocks";
 import { schedule, useAbsences, useChessConfig, useCourses, usePlan } from "@/lib/chess";
 
 /** Training > Chess: the session due now (mark covered / partial / absent) and the next few sessions */
@@ -17,7 +17,8 @@ export function ChessTrainer() {
   if (!courses || !plan || !absences || !ready) return <p className="py-10 text-center text-muted">Loading the chess plan…</p>;
   const pending = sched.filter((s) => s.status === "pending");
   const current = pending[0];
-  const done = sched.filter((s) => s.status !== "pending").length;
+  const doneList = sched.filter((s) => s.status !== "pending");
+  const done = doneList.length;
 
   return (
     <div className="space-y-6">
@@ -75,6 +76,14 @@ export function ChessTrainer() {
           </ol>
         </section>
       )}
+
+      <section className="card p-5">
+        <h2 className="font-display text-2xl font-bold uppercase">Recently recorded</h2>
+        <p className="text-sm text-muted">Fix a wrong update: edit a completed session or undo a &quot;not attended&quot; day.</p>
+        <div className="mt-3">
+          <RecentLog done={doneList} absences={absences} courses={courses} onDone={showToast} />
+        </div>
+      </section>
     </div>
   );
 }

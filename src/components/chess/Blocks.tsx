@@ -1,7 +1,7 @@
 "use client";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { describeBlock, type Course, type Scheduled } from "@/lib/chess";
-import { put, saveError } from "@/lib/store";
+import { put, remove, saveError } from "@/lib/store";
 import { Toggle } from "../ui";
 import { fmtDate, todayIso } from "@/lib/analytics";
 
@@ -36,6 +36,30 @@ export function useBlockConfirm(onDone?: (msg: string) => void) {
   };
 }
 
+/** A switch that asks "Sure?" before changing anything */
+export function ConfirmToggle({ checked, disabled, onConfirm, label, ask }: { checked: boolean; disabled?: boolean; onConfirm: (v: boolean) => void; label: ReactNode; ask: (v: boolean) => string }) {
+  const [want, setWant] = useState<boolean | null>(null);
+  if (want !== null)
+    return (
+      <span className="inline-flex flex-wrap items-center gap-2 rounded-lg border border-warn/40 bg-warn-soft px-2 py-1 text-xs">
+        <span className="font-semibold text-warn">{ask(want)}</span>
+        <button
+          className="rounded-md bg-ink px-2 py-0.5 font-semibold text-paper"
+          onClick={() => {
+            onConfirm(want);
+            setWant(null);
+          }}
+        >
+          Yes
+        </button>
+        <button className="rounded-md border border-line-2 px-2 py-0.5 font-semibold text-ink-2" onClick={() => setWant(null)}>
+          No
+        </button>
+      </span>
+    );
+  return <Toggle checked={checked} disabled={disabled} onChange={(v) => setWant(v)} label={label} />;
+}
+
 /** "Not attended" switch for Ahaan: that day becomes an absence and the same session moves to the next practice day, so no topic is skipped */
 export function NotAttended({ item, onDone }: { item: Scheduled; onDone?: (msg: string) => void }) {
   const [busy, setBusy] = useState(false);
@@ -51,7 +75,7 @@ export function NotAttended({ item, onDone }: { item: Scheduled; onDone?: (msg: 
     }
     setBusy(false);
   };
-  return <Toggle checked={false} disabled={busy} onChange={mark} label={<span className="text-xs font-semibold text-bad">Not attended</span>} />;
+  return <ConfirmToggle checked={false} disabled={busy} onConfirm={mark} ask={() => `Mark ${fmtSlot(item.slotDate)} as not attended?`} label={<span className="text-xs font-semibold text-bad">Not attended</span>} />;
 }
 
 export function BlockList({ item, courses, showCoverage, onToggle, busy }: { item: Scheduled; courses: Course[]; showCoverage?: boolean; onToggle?: (i: number, v: boolean) => void; busy?: boolean }) {
@@ -71,7 +95,7 @@ export function BlockList({ item, courses, showCoverage, onToggle, busy }: { ite
             </span>
             {onToggle && (
               <span className="shrink-0 pt-0.5">
-                <Toggle checked={!!cov} disabled={busy} onChange={(v) => onToggle(i, v)} label={<span className={`text-xs font-semibold ${cov ? "text-good" : "text-muted"}`}>{cov ? "Done" : "Confirm"}</span>} />
+                <ConfirmToggle checked={!!cov} disabled={busy} onConfirm={(v) => onToggle(i, v)} ask={(v) => (v ? `${b.area} done?` : `Undo ${b.area.toLowerCase()} done?`)} label={<span className={`text-xs font-semibold ${cov ? "text-good" : "text-muted"}`}>{cov ? "Done" : "Confirm"}</span>} />
               </span>
             )}
             {showCoverage && item.status !== "pending" && (
@@ -209,5 +233,73 @@ export function CompletedEdit({ item, courses, onClose, onDone }: { item: Schedu
         {err && <span className="text-sm text-bad">{err}</span>}
       </div>
     </div>
+  );
+}
+
+/** Recent history with fixes (logged in): edit a completed session or undo a "not attended" day */
+export function RecentLog({ done, absences, courses, onDone, limit = 6 }: { done: Scheduled[]; absences: { id: string; date: string; note?: string }[]; courses: Course[]; onDone?: (msg: string) => void; limit?: number }) {
+  const [editing, setEditing] = useState<string | null>(null);
+  const [undoing, setUndoing] = useState<string | null>(null);
+  const log = [...done.map((s) => ({ date: s.slotDate, s, a: null })), ...absences.map((a) => ({ date: a.date, a, s: null }))].sort((x, y) => y.date.localeCompare(x.date)).slice(0, limit);
+  if (!log.length) return <p className="py-6 text-center text-sm text-muted">Nothing recorded yet.</p>;
+  return (
+    <ol className="divide-y divide-line">
+      {log.map((r) =>
+        r.a ? (
+          <li key={`a${r.a.id}`} className="flex flex-wrap items-center gap-3 py-3 text-sm">
+            <span className="w-24 shrink-0 font-semibold">{fmtSlot(r.a.date)}</span>
+            <span className="rounded-full bg-bad-soft px-2 py-0.5 text-xs font-semibold text-bad">Not attended</span>
+            <span className="flex-1" />
+            {undoing === r.a.id ? (
+              <span className="inline-flex items-center gap-2 rounded-lg border border-warn/40 bg-warn-soft px-2 py-1 text-xs">
+                <span className="font-semibold text-warn">Undo not attended?</span>
+                <button
+                  className="rounded-md bg-ink px-2 py-0.5 font-semibold text-paper"
+                  onClick={() => {
+                    const id = r.a!.id;
+                    setUndoing(null);
+                    remove("chessAbsences", id).then(
+                      () => onDone?.("Undone. The session is back on that day."),
+                      (e) => onDone?.(saveError(e)),
+                    );
+                  }}
+                >
+                  Yes
+                </button>
+                <button className="rounded-md border border-line-2 px-2 py-0.5 font-semibold text-ink-2" onClick={() => setUndoing(null)}>
+                  No
+                </button>
+              </span>
+            ) : (
+              <button className="text-xs font-semibold text-[#8fbcf3] hover:underline" onClick={() => setUndoing(r.a!.id)}>
+                Undo
+              </button>
+            )}
+          </li>
+        ) : (
+          r.s && (
+            <li key={r.s.id} className="flex gap-3 py-3">
+              <span className="w-24 shrink-0 text-sm">
+                <span className="block font-semibold">{fmtSlot(r.s.slotDate)}</span>
+                <span className="text-xs text-muted">#{r.s.seq}</span>
+              </span>
+              <div className="min-w-0 flex-1">
+                {editing === r.s.id ? (
+                  <CompletedEdit item={r.s} courses={courses} onClose={() => setEditing(null)} onDone={onDone} />
+                ) : (
+                  <>
+                    <BlockList item={r.s} courses={courses} showCoverage />
+                    {r.s.notes && <p className="mt-1.5 text-sm text-ink-2">“{r.s.notes}”</p>}
+                    <button className="mt-1.5 text-xs font-semibold text-[#8fbcf3] hover:underline" onClick={() => setEditing(r.s!.id)}>
+                      Edit
+                    </button>
+                  </>
+                )}
+              </div>
+            </li>
+          )
+        ),
+      )}
+    </ol>
   );
 }
