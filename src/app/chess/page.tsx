@@ -556,6 +556,21 @@ export default function ChessPage() {
                       {t.notes && (
                         <p className="mt-1 text-xs text-ink-2">{t.notes}</p>
                       )}
+                      {t.link && (
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {crLinks(t.link).map(([label, href]) => (
+                            <a
+                              key={label}
+                              href={href}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="rounded-full border border-line-2 px-3 py-1 text-xs font-medium text-ink-2 transition hover:border-ink hover:text-ink"
+                            >
+                              {label}
+                            </a>
+                          ))}
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -741,4 +756,23 @@ function ClassUpdate({
       {err && <span className="w-full text-sm text-bad">{err}</span>}
     </div>
   );
+}
+
+/** Buttons for a tournament link. chess-results links also get standings, pairings and crosstable pages of the same event. */
+function crLinks(link: string): [string, string][] {
+  try {
+    const u = new URL(link);
+    const m = u.pathname.match(/^\/tnr(\d+)\.aspx$/i);
+    if (!/chess-results\.com$/i.test(u.hostname) || !m) return [["View", link]];
+    const page = (art: string, extra = "") => `https://chess-results.com/tnr${m[1]}.aspx?lan=1&art=${art}${extra}&turdet=YES`;
+    return [
+      ["View my results", u.searchParams.get("art") === "9" ? link : page("9")],
+      ["Standings", page("1")],
+      ["Pairings", page("2")],
+      ["Crosstable", page("4")],
+      ["Tournament info", page("0").replace("&art=0", "")],
+    ];
+  } catch {
+    return [["View", link]];
+  }
 }
