@@ -16,6 +16,7 @@ import {
 import { ChessComPanel, useChessCom } from "@/components/chess/ChessComPanel";
 import { ChessProfileCard } from "@/components/chess/ChessProfileCard";
 import { GamesTab } from "@/components/chess/GamesTab";
+import { FetchUpcoming } from "@/components/chess/FetchUpcoming";
 import { put, remove, saveError } from "@/lib/store";
 import { fmtDate, todayIso } from "@/lib/analytics";
 import {
@@ -499,6 +500,11 @@ export default function ChessPage() {
         <GamesTab games={games} cc={cc} canEdit={!!user} onDone={showToast} />
       )}
 
+      {tab === "tournaments" && user && (
+        <section className="card p-4">
+          <FetchUpcoming existing={tournaments} onDone={showToast} />
+        </section>
+      )}
       {tab === "tournaments" && (
         <div className="grid gap-6 lg:grid-cols-2">
           {(["upcoming", "completed"] as const).map((st) => {
@@ -558,7 +564,7 @@ export default function ChessPage() {
                       )}
                       {t.link && (
                         <div className="mt-2 flex flex-wrap gap-1.5">
-                          {crLinks(t.link).map(([label, href]) => (
+                          {(st === "upcoming" ? ([["View", t.link]] as [string, string][]) : crLinks(t.link)).map(([label, href]) => (
                             <a
                               key={label}
                               href={href}

@@ -96,3 +96,84 @@ export function parseCard(html: string): { title: string; date: string; endDate:
   });
   return { title, date: dates[0] ?? "", endDate: dates[dates.length - 1] ?? "", rounds };
 }
+
+/* ---------------------------- upcoming tournaments ---------------------------- */
+import { MH_CITIES, type CrUpcoming } from "./chessCities";
+export { MH_CITIES, type CrUpcoming };
+
+/** Fill a chess-results search form by the visible label of each row */
+function formByLabels(html: string, values: { label: RegExp; value?: string; pick?: (opts: { v: string; t: string }[]) => string }[]) {
+  const $ = cheerio.load(html);
+  const form: Record<string, string> = {};
+  $("input").each((_, el) => {
+    const name = $(el).attr("name");
+    const type = ($(el).attr("type") ?? "text").toLowerCase();
+    if (!name || ["submit", "image", "button", "checkbox", "radio"].includes(type)) return;
+    form[name] = $(el).attr("value") ?? "";
+  });
+  $("select").each((_, el) => {
+    const name = $(el).attr("name");
+    if (name) form[name] = $(el).find("option[selected]").attr("value") ?? $(el).find("option").first().attr("value") ?? "";
+  });
+  for (const want of values) {
+    const row = $("tr")
+      .toArray()
+      .find((tr) => want.label.test(clean($(tr).children("td,th").first().text())));
+    if (!row) continue;
+    const input = $(row).find("input[type=text],input:not([type])").first();
+    const select = $(row).find("select").first();
+    if (select.length && want.pick) {
+      const opts = select.find("option").toArray().map((o) => ({ v: $(o).attr("value") ?? "", t: clean($(o).text()) }));
+      form[select.attr("name")!] = want.pick(opts);
+    } else if (input.length && want.value != null) form[input.attr("name")!] = want.value;
+  }
+  const button = $("input[type=submit]")
+    .toArray()
+    .find((el) => /search|such/i.test(`${$(el).attr("value")} ${$(el).attr("name")}`));
+  if (button) form[$(button).attr("name")!] = $(button).attr("value") ?? "Search";
+  return { form, action: $("form").first().attr("action") ?? "" };
+}
+
+export function tournamentSearchForm(html: string, location: string) {
+  return formByLabels(html, [
+    { label: /^location/i, value: location },
+    { label: /^country/i, pick: (o) => (o.find((x) => x.v === "IND" || /^india\b|\(IND\)|^IND\b/i.test(x.t)) ?? o[0]).v },
+    { label: /maximum number of lines/i, pick: (o) => o.reduce((a, b) => (Number(b.v) > Number(a.v) ? b : a), o[0]).v },
+    { label: /^sort/i, pick: (o) => (o.find((x) => /end.*desc|desc.*end/i.test(x.t)) ?? o.find((x) => /date/i.test(x.t)) ?? o[0]).v },
+  ]);
+}
+
+/** Tournaments in a search result whose end date is today or later */
+export function parseTournamentSearch(html: string, today: string, city: string): CrUpcoming[] {
+  const $ = cheerio.load(html);
+  const out = new Map<string, CrUpcoming>();
+  $("tr").each((_, tr) => {
+    const a = $(tr).find("a[href*='tnr']").first();
+    const m = (a.attr("href") ?? "").match(/tnr(\d+)\.aspx/i);
+    if (!m || out.has(m[1])) return;
+    const dates = [...clean($(tr).text()).matchAll(/(\d{4})\/(\d{2})\/(\d{2})/g)].map((d) => `${d[1]}-${d[2]}-${d[3]}`);
+    if (!dates.length) return;
+    const start = dates[0];
+    const end = dates[1] ?? dates[0];
+    if (end < today) return;
+    out.set(m[1], { tnr: m[1], name: clean(a.text()), start, end, url: `https://chess-results.com/tnr${m[1]}.aspx?lan=1`, city });
+  });
+  return [...out.values()];
+}
+
+/** Tournament info page: label/value rows (Location, Rating calculation, Date, ...) */
+export function parseTournamentInfo(html: string) {
+  const $ = cheerio.load(html);
+  const info: Record<string, string> = {};
+  $("tr").each((_, tr) => {
+    const tds = $(tr).children("td");
+    if (tds.length !== 2) return;
+    const k = clean($(tds[0]).text()).replace(/:$/, "");
+    const v = clean($(tds[1]).text());
+    if (k && v && k.length < 40 && !info[k]) info[k] = v;
+  });
+  const title = clean($("h2").first().text());
+  const pick = (re: RegExp) => Object.entries(info).find(([k]) => re.test(k))?.[1] ?? "";
+  const rating = pick(/rating calculation|elo calculation/i);
+  return { title, location: pick(/^location|^place|^venue|^ort/i), rating, fide: /international|fide/i.test(rating), date: pick(/^date/i) };
+}

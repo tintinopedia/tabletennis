@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
-import { CR_BASE, pageInfo, parseCard, parseSearch, searchForm } from "@/lib/chessResults";
+import { CR_BASE, pageInfo, parseCard, parseSearch, parseTournamentInfo, parseTournamentSearch, searchForm, tournamentSearchForm } from "@/lib/chessResults";
 
 /**
  * Chess-results import for Studio > Chess > Games, in two light steps so no request runs long:
  *   GET /api/chessresults?fide=399112125          -> tournaments found for that FIDE ID
  *   GET /api/chessresults?card=<player card url>  -> that tournament's rounds
+ *   GET /api/chessresults?upcoming=Pune          -> upcoming tournaments located in that city
+ *   GET /api/chessresults?info=123456            -> location and rating type of a tournament
  * Only chess-results.com player-card links are accepted. Results are cached for an hour.
  */
 export const dynamic = "force-dynamic";
@@ -35,6 +37,27 @@ export async function GET(req: Request) {
       const html = await res.text();
       const tournaments = parseSearch(html).map((t) => ({ ...t, url: new URL(new URL(t.url).pathname + new URL(t.url).search, res.url).toString() }));
       return NextResponse.json({ tournaments, debug: tournaments.length ? undefined : { pageUrl, postUrl, resultUrl: res.url, fideField, fields: Object.keys(form).length, ...pageInfo(html) } }, tournaments.length ? cache : {});
+    }
+    // Upcoming tournaments in one city (the client asks city by city, so each call stays short)
+    const city = q.get("upcoming");
+    if (city) {
+      if (!/^[A-Za-z .-]{3,30}$/.test(city)) return NextResponse.json({ error: "Bad city" }, { status: 400 });
+      const first = await get(`${CR_BASE}TurnierSuche.aspx?lan=1`);
+      const pageUrl = first.url;
+      const cookie = (first.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).join("; ");
+      const { form, action } = tournamentSearchForm(await first.text(), city);
+      const postUrl = action ? new URL(action, pageUrl).toString() : pageUrl;
+      const res = await get(postUrl, { method: "POST", body: new URLSearchParams(form), headers: { "Content-Type": "application/x-www-form-urlencoded", Cookie: cookie, Referer: pageUrl, Origin: new URL(pageUrl).origin } });
+      const html = await res.text();
+      const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+      const tournaments = parseTournamentSearch(html, today, city);
+      return NextResponse.json({ tournaments, debug: tournaments.length ? undefined : { postUrl, ...pageInfo(html) } }, cache);
+    }
+    const tinfo = q.get("info");
+    if (tinfo) {
+      if (!/^\d{3,9}$/.test(tinfo)) return NextResponse.json({ error: "Bad tournament number" }, { status: 400 });
+      const res = await get(`${CR_BASE}tnr${tinfo}.aspx?lan=1&turdet=YES`);
+      return NextResponse.json(parseTournamentInfo(await res.text()), cache);
     }
     const card = q.get("card");
     if (card) {
