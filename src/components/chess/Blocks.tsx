@@ -36,6 +36,24 @@ export function useBlockConfirm(onDone?: (msg: string) => void) {
   };
 }
 
+/** "Not attended" switch for Ahaan: that day becomes an absence and the same session moves to the next practice day, so no topic is skipped */
+export function NotAttended({ item, onDone }: { item: Scheduled; onDone?: (msg: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  if (!item.slotDate) return null;
+  const mark = async (v: boolean) => {
+    if (!v) return;
+    setBusy(true);
+    try {
+      await put("chessAbsences", item.slotDate, { date: item.slotDate, note: "", createdAt: Date.now() });
+      onDone?.(`Not attended on ${fmtSlot(item.slotDate)}. Session #${item.seq} moves to the next practice day.`);
+    } catch (e) {
+      onDone?.(saveError(e));
+    }
+    setBusy(false);
+  };
+  return <Toggle checked={false} disabled={busy} onChange={mark} label={<span className="text-xs font-semibold text-bad">Not attended</span>} />;
+}
+
 export function BlockList({ item, courses, showCoverage, onToggle, busy }: { item: Scheduled; courses: Course[]; showCoverage?: boolean; onToggle?: (i: number, v: boolean) => void; busy?: boolean }) {
   return (
     <ul className="space-y-1.5">

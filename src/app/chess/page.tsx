@@ -3,10 +3,10 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { Toast, useToast } from "@/components/ui";
-import { BlockList, CompletedEdit, PracticeUpdate, fmtSlot, useBlockConfirm, AREA_CLS } from "@/components/chess/Blocks";
+import { BlockList, CompletedEdit, NotAttended, PracticeUpdate, fmtSlot, useBlockConfirm, AREA_CLS } from "@/components/chess/Blocks";
 import { ChessComPanel, useChessCom } from "@/components/chess/ChessComPanel";
 import { ChessProfileCard } from "@/components/chess/ChessProfileCard";
-import { put, saveError } from "@/lib/store";
+import { put, remove, saveError } from "@/lib/store";
 import { fmtDate, todayIso } from "@/lib/analytics";
 import { courseProgress, describeBlock, schedule, useAbsences, useChessConfig, useClasses, useCourses, useGames, usePlan, useTournaments, type ChessClass } from "@/lib/chess";
 
@@ -96,7 +96,12 @@ export default function ChessPage() {
                 <div className="mt-3">
                   <BlockList item={current} courses={courses} busy={confirm.busy} onToggle={user ? (i, v) => confirm.toggle(current, i, v) : undefined} />
                 </div>
-                {user && <p className="mt-2 text-xs text-muted">Switch each part to Done as you finish it. When every part is done, the session moves to Completed.</p>}
+                {user && (
+                  <div className="mt-2 flex flex-wrap items-center gap-3">
+                    <p className="flex-1 text-xs text-muted">Switch each part to Done as you finish it. When every part is done, the session moves to Completed.</p>
+                    <NotAttended item={current} onDone={showToast} />
+                  </div>
+                )}
                 {user ? <PracticeUpdate key={current.id + current.slotDate} item={current} courses={courses} onDone={showToast} /> : current.due && <p className="mt-3 text-xs text-muted">Ahaan updates this after the session.</p>}
               </>
             ) : (
@@ -164,6 +169,11 @@ export default function ChessPage() {
                     </span>
                     <div className="min-w-0 flex-1">
                       <BlockList item={s} courses={courses} busy={confirm.busy} onToggle={user ? (i, v) => confirm.toggle(s, i, v) : undefined} />
+                      {user && (
+                        <div className="mt-2 flex justify-end">
+                          <NotAttended item={s} onDone={showToast} />
+                        </div>
+                      )}
                     </div>
                   </li>
                 ))}
@@ -182,8 +192,13 @@ export default function ChessPage() {
                     <li key={`a${r.a.id}`} className="flex gap-3 py-3 text-sm">
                       <span className="w-24 shrink-0 font-semibold">{fmtSlot(r.a.date)}</span>
                       <span className="min-w-0 flex-1">
-                        <span className="rounded-full bg-bad-soft px-2 py-0.5 text-xs font-semibold text-bad">Absent</span>
+                        <span className="rounded-full bg-bad-soft px-2 py-0.5 text-xs font-semibold text-bad">Not attended</span>
                         {r.a.note && <span className="mt-1 block text-ink-2">“{r.a.note}”</span>}
+                        {user && (
+                          <button className="ml-2 text-xs font-semibold text-[#8fbcf3] hover:underline" onClick={() => remove("chessAbsences", r.a!.id).then(() => showToast("Undone. The session is back on that day."), (e) => showToast(saveError(e)))}>
+                            Undo
+                          </button>
+                        )}
                       </span>
                     </li>
                   ) : (

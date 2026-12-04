@@ -159,7 +159,8 @@ export function schedule(plan: PlanItem[], absences: Absence[], config: ChessCon
   const slotTime = (iso: string) => config.slots.find((s) => s.dow === dowOf(iso))?.time ?? "";
   const recorded = [...plan.filter((p) => p.status !== "pending" && p.date).map((p) => p.date!), ...absences.map((a) => a.date)];
   const used = new Set(recorded);
-  const last = recorded.sort().at(-1);
+  // Only records up to today move the queue forward; a future "not attended" day is simply skipped.
+  const last = recorded.filter((d) => d <= today).sort().at(-1);
   let cursor = config.startDate;
   if (last && last >= cursor) cursor = addDays(last, 1);
   const dows = new Set(config.slots.map((s) => s.dow));

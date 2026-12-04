@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { Toast, useToast } from "../ui";
-import { BlockList, PracticeUpdate, fmtSlot, useBlockConfirm } from "./Blocks";
+import { BlockList, NotAttended, PracticeUpdate, fmtSlot, useBlockConfirm } from "./Blocks";
 import { schedule, useAbsences, useChessConfig, useCourses, usePlan } from "@/lib/chess";
 
 /** Training > Chess: the session due now (mark covered / partial / absent) and the next few sessions */
@@ -37,6 +37,9 @@ export function ChessTrainer() {
             <div className="mt-3">
               <BlockList item={current} courses={courses} busy={confirm.busy} onToggle={(i, v) => confirm.toggle(current, i, v)} />
             </div>
+            <div className="mt-2 flex justify-end">
+              <NotAttended item={current} onDone={showToast} />
+            </div>
             <PracticeUpdate key={current.id + current.slotDate} item={current} courses={courses} onDone={showToast} />
           </>
         ) : (
@@ -63,6 +66,9 @@ export function ChessTrainer() {
                 </span>
                 <div className="min-w-0 flex-1">
                   <BlockList item={s} courses={courses} busy={confirm.busy} onToggle={(i, v) => confirm.toggle(s, i, v)} />
+                  <div className="mt-2 flex justify-end">
+                    <NotAttended item={s} onDone={showToast} />
+                  </div>
                 </div>
               </li>
             ))}
