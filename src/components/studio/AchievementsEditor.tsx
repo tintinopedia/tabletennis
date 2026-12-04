@@ -3,7 +3,8 @@ import { useState } from "react";
 import { ConfirmButton, Field, Toast, Toggle, useToast } from "../ui";
 import { newId, put, remove, saveError } from "@/lib/store";
 import { fmtDate, todayIso } from "@/lib/analytics";
-import { ACH_LEVELS, useAchievements, type Achievement } from "@/lib/activities";
+import { ACH_LEVELS, MILESTONE_KINDS, useAchievements, type Achievement } from "@/lib/activities";
+import { compressImage } from "@/lib/image";
 
 type Draft = Omit<Achievement, "id" | "createdAt"> & { id: string; createdAt?: number };
 
@@ -14,16 +15,26 @@ export function AchievementsEditor({ activity, name }: { activity: string; name:
   const [err, setErr] = useState<string | null>(null);
   const [toast, showToast] = useToast();
 
-  const blank = (): Draft => ({ id: newId(), activity, title: "", date: todayIso(), event: "", result: "", level: "", link: "", notes: "", published: true });
+  const blank = (): Draft => ({ id: newId(), activity, title: "", date: todayIso(), event: "", result: "", level: "", link: "", notes: "", kind: activity === "general" ? "Event" : "Achievement", video: "", image: "", published: true });
+  const pickImage = async (f?: File) => {
+    if (!f || !draft) return;
+    try {
+      const image = await compressImage(f);
+      setDraft((d) => (d ? { ...d, image } : d));
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not read the image");
+    }
+  };
   const save = async () => {
     if (!draft) return;
-    if (!draft.title.trim()) return setErr("Give the achievement a title.");
+    if (!draft.title.trim()) return setErr("Give the milestone a name.");
     if (!draft.date) return setErr("Pick the date.");
     if (draft.link && !/^https?:\/\//.test(draft.link.trim())) return setErr("The link must start with http:// or https://");
+    if (draft.video && !/^https?:\/\//.test(draft.video.trim())) return setErr("The video link must start with http:// or https://");
     setErr(null);
     try {
-      await put("achievements", draft.id, { ...draft, title: draft.title.trim(), link: draft.link?.trim() ?? "", createdAt: draft.createdAt ?? Date.now() });
-      showToast("Achievement saved");
+      await put("achievements", draft.id, { ...draft, title: draft.title.trim(), link: draft.link?.trim() ?? "", video: draft.video?.trim() ?? "", createdAt: draft.createdAt ?? Date.now() });
+      showToast("Milestone saved");
       setDraft(null);
     } catch (e) {
       setErr(saveError(e));
@@ -35,23 +46,30 @@ export function AchievementsEditor({ activity, name }: { activity: string; name:
       <Toast text={toast} />
       <div className="flex flex-wrap items-end gap-3">
         <div className="flex-1">
-          <h2 className="font-display text-2xl font-bold uppercase">{name}: achievements</h2>
-          <p className="text-sm text-muted">Medals, ranks, certificates and milestones. Published ones appear on the Home page.</p>
+          <h2 className="font-display text-2xl font-bold uppercase">{name}: milestones</h2>
+          <p className="text-sm text-muted">Achievements, accolades and events. Published ones appear in Milestones on the Home page.</p>
         </div>
         {!draft && (
           <button className="btn btn-primary" onClick={() => setDraft(blank())}>
-            Add achievement
+            Add milestone
           </button>
         )}
       </div>
 
       {draft && (
         <div className="mt-4 grid gap-3 rounded-xl border border-table/40 bg-table/5 p-4 sm:grid-cols-2">
-          <Field label="Title" className="sm:col-span-2">
-            <input className="field w-full px-3 py-2" placeholder="e.g. Under-9 Boys Singles, Winner" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
+          <Field label="Name" className="sm:col-span-2">
+            <input className="field w-full px-3 py-2" placeholder="e.g. Under-9 Boys Singles, Winner or Annual Day" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
           </Field>
           <Field label="Date">
             <input type="date" className="field w-full px-3 py-2" value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value })} />
+          </Field>
+          <Field label="Type">
+            <select className="field w-full px-3 py-2" value={draft.kind ?? "Achievement"} onChange={(e) => setDraft({ ...draft, kind: e.target.value as Draft["kind"] })}>
+              {MILESTONE_KINDS.map((k) => (
+                <option key={k}>{k}</option>
+              ))}
+            </select>
           </Field>
           <Field label="Event or exam" hint="optional">
             <input className="field w-full px-3 py-2" value={draft.event} onChange={(e) => setDraft({ ...draft, event: e.target.value })} />
@@ -70,8 +88,25 @@ export function AchievementsEditor({ activity, name }: { activity: string; name:
           <Field label="Link" hint="certificate, photo, video or result page (optional)" className="sm:col-span-2">
             <input className="field w-full px-3 py-2" placeholder="https://" value={draft.link} onChange={(e) => setDraft({ ...draft, link: e.target.value })} />
           </Field>
-          <Field label="Notes" hint="optional" className="sm:col-span-2">
-            <textarea rows={2} className="field w-full px-3 py-2" value={draft.notes} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} />
+          <Field label="Video link" hint="YouTube or any video page (optional)">
+            <input className="field w-full px-3 py-2" placeholder="https://" value={draft.video ?? ""} onChange={(e) => setDraft({ ...draft, video: e.target.value })} />
+          </Field>
+          <Field label="Image" hint="PNG or JPG (optional)">
+            <div className="flex items-center gap-2">
+              {draft.image && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={draft.image} alt="" className="h-10 w-14 rounded object-cover" />
+              )}
+              <input type="file" accept="image/png,image/jpeg" className="min-w-0 flex-1 text-sm" onChange={(e) => pickImage(e.target.files?.[0])} />
+              {draft.image && (
+                <button className="btn btn-ghost !px-2 !py-1 text-xs" onClick={() => setDraft({ ...draft, image: "" })}>
+                  Remove
+                </button>
+              )}
+            </div>
+          </Field>
+          <Field label="Description" hint="optional" className="sm:col-span-2">
+            <textarea rows={3} className="field w-full px-3 py-2" value={draft.notes} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} />
           </Field>
           <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
             <Toggle checked={draft.published} onChange={(v) => setDraft({ ...draft, published: v })} label="Show on Home" />
@@ -88,7 +123,7 @@ export function AchievementsEditor({ activity, name }: { activity: string; name:
       )}
 
       <ul className="mt-4 divide-y divide-line">
-        {rows.length === 0 && <li className="py-6 text-center text-sm text-muted">No achievements yet.</li>}
+        {rows.length === 0 && <li className="py-6 text-center text-sm text-muted">No milestones yet.</li>}
         {rows.map((a) => (
           <li key={a.id} className="flex flex-wrap items-center gap-3 py-3">
             <span className="num w-24 shrink-0 text-sm text-muted">{fmtDate(a.date, { day: "numeric", month: "short", year: "numeric" })}</span>
@@ -96,10 +131,10 @@ export function AchievementsEditor({ activity, name }: { activity: string; name:
               <p className="font-semibold">
                 {a.title} {a.result && <span className="ml-1 rounded-full bg-ball/15 px-2 py-0.5 text-xs text-ball">{a.result}</span>}
               </p>
-              <p className="truncate text-xs text-muted">{[a.event, a.level].filter(Boolean).join(" · ")}</p>
+              <p className="truncate text-xs text-muted">{[a.kind ?? "Achievement", a.event, a.level, a.image && "image", a.video && "video"].filter(Boolean).join(" · ")}</p>
             </div>
             {!a.published && <span className="rounded-full bg-card-3 px-2 py-0.5 text-xs text-muted">Hidden</span>}
-            <button className="btn btn-ghost !px-3 !py-1 text-xs" onClick={() => setDraft({ ...a, event: a.event ?? "", result: a.result ?? "", level: a.level ?? "", link: a.link ?? "", notes: a.notes ?? "" })}>
+            <button className="btn btn-ghost !px-3 !py-1 text-xs" onClick={() => setDraft({ ...a, event: a.event ?? "", result: a.result ?? "", level: a.level ?? "", link: a.link ?? "", notes: a.notes ?? "", kind: a.kind ?? "Achievement", video: a.video ?? "", image: a.image ?? "" })}>
               Edit
             </button>
             <ConfirmButton label="Delete" onConfirm={() => remove("achievements", a.id)} />

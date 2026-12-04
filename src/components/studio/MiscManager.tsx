@@ -105,6 +105,7 @@ export function MiscManager() {
             <AchievementsEditor activity={active.id} name={active.name} />
           </>
         )}
+        {!draft && <AchievementsEditor activity="general" name="Events (school, family)" />}
       </div>
     </div>
   );

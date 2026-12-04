@@ -5,6 +5,7 @@ import { useData } from "@/components/DataProvider";
 import { useAuth } from "@/components/AuthProvider";
 import { SponsorWall } from "@/components/sponsors/SponsorWall";
 import { WeekTimetable } from "@/components/timetable/WeekTimetable";
+import { Milestones } from "@/components/milestones/Milestones";
 import { useChessCom } from "@/components/chess/ChessComPanel";
 import { totals, fmtDate } from "@/lib/analytics";
 import { ageOf, useMatches, useProfile } from "@/lib/player";
@@ -84,6 +85,8 @@ export default function Home() {
       </section>
 
       <WeekTimetable />
+
+      <Milestones />
 
       <SponsorWall />
     </div>

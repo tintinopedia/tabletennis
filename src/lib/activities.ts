@@ -19,7 +19,10 @@ export type Achievement = {
   result?: string; // e.g. Gold, 1st place, Grade 3 passed
   level?: (typeof ACH_LEVELS)[number] | "";
   link?: string;
-  notes?: string;
+  notes?: string; // shown as the milestone's description
+  kind?: (typeof MILESTONE_KINDS)[number];
+  video?: string; // optional video link (YouTube etc.)
+  image?: string; // optional image (data URL, compressed)
   published: boolean;
   createdAt: number;
 };
@@ -37,6 +40,11 @@ export function useAchievements(all: boolean) {
   return useMemo(() => (rows ? [...rows].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt) : null), [rows]);
 }
 
+export const MILESTONE_KINDS = ["Achievement", "Accolade", "Event", "Milestone"] as const;
+/** Milestones not tied to one activity (Annual Day, school events) use this activity id */
+export const GENERAL = "general";
+
 export function activityName(id: string, acts: Activity[]) {
+  if (id === GENERAL) return "Events";
   return BUILTIN.find((b) => b.id === id)?.name ?? acts.find((a) => a.id === id)?.name ?? "Other";
 }
