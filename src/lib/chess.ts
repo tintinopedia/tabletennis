@@ -221,6 +221,12 @@ export function schedule(plan: PlanItem[], absences: Absence[], config: ChessCon
   return out;
 }
 
+/** Rebuild keeps every recorded session and any upcoming session with a part already confirmed; only untouched upcoming sessions are replaced */
+export function splitForRebuild(plan: PlanItem[]) {
+  const touched = (p: PlanItem) => p.status !== "pending" || !!p.coverage?.some(Boolean);
+  return { kept: plan.filter(touched), replace: plan.filter((p) => !touched(p)) };
+}
+
 /** Build the next n sessions from the opening rotation and the main-block cycle */
 export function generateSessions(n: number, plan: PlanItem[], courses: Course[], config: ChessConfig): PlanItem[] {
   const last: Record<string, number> = {};
@@ -732,10 +738,9 @@ export async function applyCourseUpdates(plan: PlanItem[], courses: Course[], co
     await put("chessCourses", id, doc);
     next = next.map((c) => (c.id === id ? updated : c));
   }
-  const pending = plan.filter((p) => p.status === "pending");
-  const kept = plan.filter((p) => p.status !== "pending");
-  for (const p of pending) await remove("chessPlan", p.id);
-  for (const p of generateSessions(pending.length, kept, next, config)) await put("chessPlan", p.id, p);
+  const { kept, replace } = splitForRebuild(plan);
+  for (const p of replace) await remove("chessPlan", p.id);
+  for (const p of generateSessions(replace.length, kept, next, config)) await put("chessPlan", p.id, p);
 }
 
 /* ---------------------------- starter plan ------------------------- */

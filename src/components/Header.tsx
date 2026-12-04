@@ -1,4 +1,5 @@
 "use client";
+import { Notifications } from "./Notifications";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -89,6 +90,7 @@ export function Header() {
           </Link>
           <nav className="no-scrollbar ml-2 hidden items-center gap-1 overflow-x-auto md:flex">{tabs.map(tab)}</nav>
           <div className="ml-auto flex items-center gap-2">
+            {!loading && user && <Notifications />}
             {loading ? null : user ? (
               <>
                 <span className="hidden items-center gap-2 md:flex">

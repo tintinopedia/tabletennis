@@ -8,6 +8,7 @@ import {
   AREAS,
   DOW,
   generateSessions,
+  splitForRebuild,
   loadStarter,
   schedule,
   useAbsences,
@@ -62,10 +63,9 @@ export function ChessSessions() {
     for (const p of generateSessions(n, plan, courses, config)) await put("chessPlan", p.id, p);
   }, `${n} sessions added`);
   const rebuild = () => run(async () => {
-    const count = pending.length;
-    const kept = plan.filter((p) => p.status !== "pending");
-    for (const p of plan.filter((p) => p.status === "pending")) await remove("chessPlan", p.id);
-    for (const p of generateSessions(count, kept, courses, config)) await put("chessPlan", p.id, p);
+    const { kept, replace } = splitForRebuild(plan);
+    for (const p of replace) await remove("chessPlan", p.id);
+    for (const p of generateSessions(replace.length, kept, courses, config)) await put("chessPlan", p.id, p);
   }, "Upcoming sessions rebuilt");
 
   const first = false; // starter card now lives in CourseUpdateCard

@@ -171,6 +171,11 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isAhaan();
     }
+    // Ahaan's notes on Chess.com games (doc id from the game link)
+    match /chessGameNotes/{id} {
+      allow read: if true;
+      allow write: if isAhaan();
+    }
 
     match /{document=**} {
       allow read, write: if false;

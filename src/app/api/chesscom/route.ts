@@ -128,7 +128,7 @@ export async function GET(req: Request) {
           .slice(0, 8),
         endings,
         accuracy: { avg: accN ? +(accSum / accN).toFixed(1) : null, games: accN },
-        recent: rows.slice(-12).reverse(),
+        recent: rows.slice(-100).reverse(),
       },
       fetchedAt: Date.now(),
     };
