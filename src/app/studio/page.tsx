@@ -13,6 +13,7 @@ import { PlayerProfile } from "@/components/studio/PlayerProfile";
 import { GameStats } from "@/components/studio/GameStats";
 import { SponsorsManager } from "@/components/studio/SponsorsManager";
 import { AchievementsEditor } from "@/components/studio/AchievementsEditor";
+import { ChessResultsImport } from "@/components/studio/chess/ChessResultsImport";
 import { MiscManager } from "@/components/studio/MiscManager";
 import { ChessSessions } from "@/components/studio/chess/ChessSessions";
 import { ChessCourses } from "@/components/studio/chess/ChessCourses";
@@ -130,7 +131,12 @@ function Studio() {
               {tab === "sessions" && <ChessSessions />}
               {tab === "courses" && <ChessCourses />}
               {tab === "classes" && <ChessClasses />}
-              {tab === "games" && <ChessGames />}
+              {tab === "games" && (
+                <div className="space-y-6">
+                  <ChessResultsImport />
+                  <ChessGames />
+                </div>
+              )}
               {tab === "tournaments" && <ChessTournaments />}
               {tab === "achievements" && <AchievementsEditor activity="chess" name="Chess" />}
               {tab === "chesscom" && <ChessComSetup />}
