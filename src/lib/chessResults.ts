@@ -62,10 +62,10 @@ export function parseSearch(html: string): CrTournament[] {
 }
 
 /** Round-by-round table on a player card */
-export function parseCard(html: string): { title: string; date: string; rounds: CrRound[] } {
+export function parseCard(html: string): { title: string; date: string; endDate: string; rounds: CrRound[] } {
   const $ = cheerio.load(html);
   const title = clean($("h2").first().text());
-  const dateText = clean($("body").text()).match(/(\d{4})\/(\d{2})\/(\d{2})/);
+  const dates = [...clean($("body").text()).matchAll(/(\d{4})\/(\d{2})\/(\d{2})/g)].map((m) => `${m[1]}-${m[2]}-${m[3]}`).sort();
   const rounds: CrRound[] = [];
   $("table.CRs1").each((_, t) => {
     const rows = $(t).find("tr").toArray();
@@ -94,5 +94,5 @@ export function parseCard(html: string): { title: string; date: string; rounds: 
       rounds.push({ round: rd, opponent: opp, oppRating: rtg > 0 ? rtg : null, oppFed: cell(iFed), color, result, raw: res });
     }
   });
-  return { title, date: dateText ? `${dateText[1]}-${dateText[2]}-${dateText[3]}` : "", rounds };
+  return { title, date: dates[0] ?? "", endDate: dates[dates.length - 1] ?? "", rounds };
 }

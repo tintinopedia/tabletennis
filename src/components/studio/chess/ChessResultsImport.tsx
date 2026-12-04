@@ -2,13 +2,14 @@
 import { useState } from "react";
 import { Toast, useToast } from "../../ui";
 import { put, saveError } from "@/lib/store";
-import { useGames, type ChessGame } from "@/lib/chess";
+import { useGames, useTournaments, type ChessGame, type ChessTournament } from "@/lib/chess";
 import type { CrRound, CrTournament } from "@/lib/chessResults";
 
 const DEFAULT_FIDE = "399112125";
 type Found = CrTournament & {
   title?: string;
   cardDate?: string;
+  endDate?: string;
   rounds?: CrRound[];
   error?: string;
   pick: boolean;
@@ -19,6 +20,7 @@ const gameId = (t: CrTournament, r: CrRound) =>
 /** Studio > Chess > Games: pull Ahaan's tournament rounds from chess-results.com by FIDE ID */
 export function ChessResultsImport() {
   const games = useGames() ?? [];
+  const tournaments = useTournaments() ?? [];
   const have = new Set(games.map((g) => g.id));
   const [fide, setFide] = useState(DEFAULT_FIDE);
   const [list, setList] = useState<Found[] | null>(null);
@@ -67,6 +69,7 @@ export function ChessResultsImport() {
           ...next[i],
           title: j.title || next[i].name,
           cardDate: j.date,
+          endDate: j.endDate,
           rounds: j.rounds,
         };
         for (const rd of j.rounds as CrRound[])
@@ -108,7 +111,34 @@ export function ChessResultsImport() {
           await put("chessGames", id, g);
           n++;
         }
-      showToast(`${n} game${n === 1 ? "" : "s"} imported`);
+      // Each tournament read from chess-results also goes into the Tournaments tab (kept up to date on re-import)
+      let tn = 0;
+      for (const t of list) {
+        if (!t.rounds?.length) continue;
+        const id = `cr-${t.tnr}`;
+        const old = tournaments.find((x) => x.id === id);
+        const played = t.rounds.filter((r) => r.result);
+        const points = played.reduce((sum, r) => sum + (r.result === "Win" ? 1 : r.result === "Draw" ? 0.5 : 0), 0);
+        const start = t.cardDate || t.date || new Date().toISOString().slice(0, 10);
+        const end = t.endDate && t.endDate >= start ? t.endDate : t.date && t.date >= start ? t.date : start;
+        const doc: Omit<ChessTournament, "id"> = {
+          name: t.title || t.name,
+          startDate: start,
+          endDate: end,
+          venue: old?.venue ?? "",
+          format: old?.format ?? "",
+          rounds: t.rounds.length,
+          points,
+          rank: old?.rank ?? "",
+          status: end <= new Date().toISOString().slice(0, 10) ? "completed" : "upcoming",
+          link: t.url,
+          notes: old?.notes ?? "",
+          createdAt: old?.createdAt ?? Date.now(),
+        };
+        await put("chessTournaments", id, doc);
+        tn++;
+      }
+      showToast(`${n} game${n === 1 ? "" : "s"} and ${tn} tournament${tn === 1 ? "" : "s"} imported`);
       setPicked(new Set());
     } catch (e) {
       setErr(saveError(e));
@@ -240,13 +270,13 @@ export function ChessResultsImport() {
             ))}
           </ul>
           <button
-            disabled={busy || picked.size === 0}
+            disabled={busy}
             className="btn btn-primary mt-3"
             onClick={save}
           >
             {step === "save"
               ? "Importing…"
-              : `Import ${picked.size} game${picked.size === 1 ? "" : "s"}`}
+              : `Import ${picked.size} game${picked.size === 1 ? "" : "s"} and the tournaments`}
           </button>
         </div>
       )}
