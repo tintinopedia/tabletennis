@@ -147,7 +147,7 @@ export function ChessResultsImport() {
         >
           {step === "search" ? "Searching…" : "Find tournaments"}
         </button>
-        {err && <span className="text-sm text-bad">{err}</span>}
+        {err && <span className="break-all text-sm text-bad">{err}</span>}
       </div>
 
       {list && list.length > 0 && (

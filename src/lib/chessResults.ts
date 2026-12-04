@@ -28,7 +28,12 @@ export function searchForm(html: string, fideId: string) {
     .toArray()
     .find((el) => /search|such/i.test(`${$(el).attr("value")} ${$(el).attr("name")}`));
   if (button) form[$(button).attr("name")!] = $(button).attr("value") ?? "Search";
-  return form;
+  return { form, action: $("form").first().attr("action") ?? "", fideField };
+}
+
+export function pageInfo(html: string) {
+  const $ = cheerio.load(html);
+  return { title: clean($("title").text()), links: $("a[href*='art=9']").length, text: clean($("body").text()).slice(0, 300) };
 }
 
 /** Tournaments in the search result: links to the player's card (art=9) */
