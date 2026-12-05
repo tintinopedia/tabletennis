@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { subscribe } from "./store";
+import { put, subscribe } from "./store";
 
 export const BOOK_STATUSES = [
   ["read", "Read"],
@@ -13,9 +13,12 @@ export type Book = {
   id: string;
   title: string;
   author: string;
+  series?: string; // e.g. "Famous Five #3"
   link?: string; // store link (Amazon, Flipkart, ...)
   status: BookStatus;
   imageId?: string; // front cover in images/{id}
+  hidden?: boolean; // kept in Studio but not shown on the Home shelf
+  readOn?: string; // "YYYY-MM": month it was read (Read) or started (Currently Reading)
   createdAt: number;
   updatedAt?: number;
 };
@@ -25,4 +28,28 @@ export function useBooks() {
   const [rows, setRows] = useState<Book[] | null>(null);
   useEffect(() => subscribe<Book>("books", setRows), []);
   return useMemo(() => (rows ? [...rows].sort((a, b) => (b.updatedAt ?? b.createdAt) - (a.updatedAt ?? a.createdAt)) : null), [rows]);
+}
+
+export const thisMonth = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+};
+export const fmtMonth = (ym?: string) => (ym ? new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 1).toLocaleDateString("en-GB", { month: "short", year: "numeric" }) : "");
+/** "Read in Dec 2026" / "Reading since Dec 2026" */
+export const whenLabel = (b: Pick<Book, "status" | "readOn">) => (!b.readOn ? "" : b.status === "read" ? `Read in ${fmtMonth(b.readOn)}` : b.status === "reading" ? `Reading since ${fmtMonth(b.readOn)}` : "");
+export const needsDate = (s: BookStatus) => s !== "pipeline";
+export const dateLabel = (s: BookStatus) => (s === "read" ? "Read in" : "Reading since");
+
+/** Shelf order: Read and Reading newest first; In Pipeline in the order added (keeps sets in sequence) */
+export function shelfOrder(list: Book[], s: BookStatus) {
+  return s === "pipeline" ? [...list].sort((a, b) => a.createdAt - b.createdAt) : [...list].sort((a, b) => (b.readOn ?? "").localeCompare(a.readOn ?? "") || (b.updatedAt ?? b.createdAt) - (a.updatedAt ?? a.createdAt));
+}
+
+/** Change a book's shelf (and its month, for Read / Currently Reading) */
+export async function moveBook(b: Book, status: BookStatus, readOn?: string) {
+  const { id, ...rest } = b;
+  const next: Record<string, unknown> = { ...rest, status, updatedAt: Date.now() };
+  if (needsDate(status) && readOn) next.readOn = readOn;
+  else delete next.readOn;
+  await put("books", id, next);
 }

@@ -1,10 +1,11 @@
 "use client";
 import { useState } from "react";
-import { ConfirmButton, Field, Toast, useToast } from "../ui";
+import { ConfirmButton, Field, Toast, Toggle, useToast } from "../ui";
 import { BookCover } from "../books/BookCover";
 import { newId, put, remove, saveError } from "@/lib/store";
 import { compressImage } from "@/lib/image";
-import { BOOK_STATUSES, useBooks, type Book, type BookStatus } from "@/lib/books";
+import { BOOK_STATUSES, dateLabel, moveBook, needsDate, shelfOrder, thisMonth, useBooks, whenLabel, type Book, type BookStatus } from "@/lib/books";
+import { BOOK_SETS, presetBooks } from "@/lib/bookSets";
 
 type Draft = Book & { isNew: boolean; newImage?: string | null };
 
@@ -16,9 +17,33 @@ export function BooksManager() {
   const [busy, setBusy] = useState(false);
   const [toast, showToast] = useToast();
 
-  const start = (b?: Book) => {
+  const start = (b?: Book, status?: BookStatus) => {
     setErr(null);
-    setDraft(b ? { ...b, link: b.link ?? "", isNew: false } : { id: newId(), title: "", author: "", link: "", status: "reading", createdAt: Date.now(), isNew: true });
+    if (!b) return setDraft({ id: newId(), title: "", author: "", series: "", link: "", status: "reading", readOn: thisMonth(), createdAt: Date.now(), isNew: true });
+    const st = status ?? b.status;
+    setDraft({ ...b, series: b.series ?? "", link: b.link ?? "", status: st, readOn: st === b.status ? b.readOn ?? "" : thisMonth(), isNew: false });
+  };
+
+  // Book sets not yet on the shelves (fixed ids, so nothing is added twice)
+  const missing = presetBooks(thisMonth()).filter((p) => !books.some((b) => b.id === p.id));
+  const addSets = async () => {
+    setBusy(true);
+    try {
+      for (const p of missing) await put("books", p.id, { ...p, updatedAt: Date.now() });
+      showToast(`Added ${missing.length} book${missing.length === 1 ? "" : "s"}`);
+    } catch (e) {
+      setErr(saveError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const setHidden = async (b: Book, hidden: boolean) => {
+    const { id, ...rest } = b;
+    try {
+      await put("books", id, { ...rest, hidden, updatedAt: b.updatedAt ?? b.createdAt });
+    } catch (e) {
+      setErr(saveError(e));
+    }
   };
 
   const save = async () => {
@@ -27,6 +52,7 @@ export function BooksManager() {
     if (!draft.author.trim()) return setErr("Add the author.");
     const link = (draft.link ?? "").trim();
     if (link && !/^https?:\/\//i.test(link)) return setErr("The store link should start with https://");
+    if (needsDate(draft.status) && !draft.readOn) return setErr(draft.status === "read" ? "Add the month it was read." : "Add the month he started reading it.");
     setErr(null);
     setBusy(true);
     try {
@@ -37,6 +63,9 @@ export function BooksManager() {
       }
       const doc: Omit<Book, "id"> = { title: draft.title.trim(), author: draft.author.trim(), status: draft.status, createdAt: draft.createdAt, updatedAt: Date.now() };
       if (link) doc.link = link;
+      if (draft.series?.trim()) doc.series = draft.series.trim();
+      if (needsDate(draft.status) && draft.readOn) doc.readOn = draft.readOn;
+      if (draft.hidden) doc.hidden = true;
       if (imageId && draft.newImage !== null) doc.imageId = imageId;
       await put("books", draft.id, doc);
       const old = books.find((b) => b.id === draft.id)?.imageId;
@@ -56,9 +85,14 @@ export function BooksManager() {
     if (draft?.id === b.id) setDraft(null);
   };
 
+  // Moving to Read / Currently Reading asks for the month, so it opens the form
   const move = async (b: Book, status: BookStatus) => {
-    const { id, ...rest } = b;
-    await put("books", id, { ...rest, status, updatedAt: Date.now() });
+    if (needsDate(status)) return start(b, status);
+    try {
+      await moveBook(b, status);
+    } catch (e) {
+      setErr(saveError(e));
+    }
   };
 
   const coverSrc = draft ? (draft.newImage === null ? null : draft.newImage) : undefined;
@@ -67,13 +101,28 @@ export function BooksManager() {
     <div className="space-y-6">
       <Toast text={toast} />
       <div className="flex flex-wrap items-center gap-3">
-        <p className="flex-1 text-sm text-ink-2">Books appear in the Library on Home, on the shelf for their status.</p>
+        <p className="flex-1 text-sm text-ink-2">Books appear in the Library on Home, on the shelf for their status. Turn off &quot;On Home shelf&quot; to keep a book here only.</p>
         {!draft && (
           <button className="btn btn-primary" onClick={() => start()}>
             + Add book
           </button>
         )}
       </div>
+
+      {missing.length > 0 && !draft && (
+        <section className="card flex flex-wrap items-center gap-3 border-ball/40 p-5">
+          <div className="min-w-0 flex-1">
+            <p className="eyebrow">Book sets</p>
+            <p className="text-sm text-ink-2">
+              {BOOK_SETS.map((x) => x.name).join(", ")}. {missing.length} book{missing.length === 1 ? "" : "s"} to add: Edge of Destruction to Currently Reading, the rest to In Pipeline.
+            </p>
+          </div>
+          <button className="btn btn-primary" onClick={addSets} disabled={busy}>
+            {busy ? "Adding…" : `Add ${missing.length} books`}
+          </button>
+        </section>
+      )}
+      {err && !draft && <p className="text-sm text-bad">{err}</p>}
 
       {draft && (
         <section className="card grid gap-5 p-5 sm:grid-cols-[160px_1fr] sm:p-6">
@@ -123,7 +172,10 @@ export function BooksManager() {
             <Field label="Author">
               <input className="field w-full px-3 py-2" placeholder="e.g. J. R. R. Tolkien" value={draft.author} onChange={(e) => setDraft({ ...draft, author: e.target.value })} />
             </Field>
-            <Field label="Store link" hint="optional" className="sm:col-span-2">
+            <Field label="Series" hint="optional, e.g. Famous Five #3">
+              <input className="field w-full px-3 py-2" value={draft.series ?? ""} onChange={(e) => setDraft({ ...draft, series: e.target.value })} />
+            </Field>
+            <Field label="Store link" hint="optional">
               <input type="url" className="field w-full px-3 py-2" placeholder="https://www.amazon.in/..." value={draft.link ?? ""} onChange={(e) => setDraft({ ...draft, link: e.target.value })} />
             </Field>
             <div className="sm:col-span-2">
@@ -134,13 +186,21 @@ export function BooksManager() {
                     key={k}
                     role="radio"
                     aria-checked={draft.status === k}
-                    onClick={() => setDraft({ ...draft, status: k })}
+                    onClick={() => setDraft({ ...draft, status: k, readOn: draft.readOn || (needsDate(k) ? thisMonth() : "") })}
                     className={`flex-1 whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-medium transition sm:flex-none ${draft.status === k ? "bg-ink text-paper" : "text-ink-2 hover:text-ink"}`}
                   >
                     {label}
                   </button>
                 ))}
               </div>
+            </div>
+            {needsDate(draft.status) && (
+              <Field label={dateLabel(draft.status)} hint="month and year">
+                <input type="month" className="field w-full px-3 py-2" max={thisMonth()} value={draft.readOn ?? ""} onChange={(e) => setDraft({ ...draft, readOn: e.target.value })} />
+              </Field>
+            )}
+            <div className="flex items-end sm:col-span-2">
+              <Toggle checked={!draft.hidden} onChange={(v) => setDraft({ ...draft, hidden: !v })} label="Show on the Home library shelf" />
             </div>
             <div className="flex flex-wrap items-center gap-3 pt-2 sm:col-span-2">
               {err && <span className="text-sm text-bad">{err}</span>}
@@ -157,7 +217,7 @@ export function BooksManager() {
       )}
 
       {BOOK_STATUSES.map(([s, label]) => {
-        const list = books.filter((b) => b.status === s);
+        const list = shelfOrder(books.filter((b) => b.status === s), s);
         return (
           <section key={s} className="card p-5">
             <h2 className="font-display text-xl font-bold uppercase">
@@ -169,11 +229,12 @@ export function BooksManager() {
               <ul className="mt-3 divide-y divide-line">
                 {list.map((b) => (
                   <li key={b.id} className="flex items-center gap-3 py-3">
-                    <BookCover imageId={b.imageId} title={b.title} author={b.author} className="w-12 shrink-0" />
+                    <BookCover imageId={b.imageId} title={b.title} author={b.author} series={b.series} className={`w-12 shrink-0 ${b.hidden ? "opacity-40" : ""}`} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-semibold">{b.title}</p>
                       <p className="truncate text-xs text-ink-2">
-                        {b.author}
+                        {[b.series, b.author, whenLabel(b)].filter(Boolean).join(" · ")}
+                        {needsDate(b.status) && !b.readOn && <span className="text-warn"> · month missing</span>}
                         {b.link && (
                           <>
                             {" · "}
@@ -191,6 +252,9 @@ export function BooksManager() {
                         </option>
                       ))}
                     </select>
+                    <span className="hidden sm:inline-flex">
+                      <Toggle checked={!b.hidden} onChange={(v) => setHidden(b, !v)} label={<span className="text-xs">On Home shelf</span>} />
+                    </span>
                     <button className="btn btn-ghost !px-3 !py-1 text-xs" onClick={() => start(b)}>
                       Edit
                     </button>
