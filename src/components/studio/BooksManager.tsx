@@ -122,11 +122,11 @@ export function BooksManager() {
           <div className="min-w-0 flex-1">
             <p className="eyebrow">Book sets</p>
             <p className="text-sm text-ink-2">
-              {BOOK_SETS.map((x) => x.name).join(", ")}. {missing.length} book{missing.length === 1 ? "" : "s"} to add: Edge of Destruction to Currently Reading, the rest to In Pipeline.
+              {[...new Set(missing.map((m) => BOOK_SETS.find((x) => m.id.startsWith(`set-${x.key}-`))?.name))].join(", ")}. {missing.length} book{missing.length === 1 ? "" : "s"} to add{missing.some((m) => m.status === "reading") ? ": Edge of Destruction to Currently Reading, the rest to In Pipeline" : " to In Pipeline"}.
             </p>
           </div>
           <button className="btn btn-primary" onClick={addSets} disabled={busy}>
-            {busy ? "Adding…" : `Add ${missing.length} books`}
+            {busy ? "Adding…" : `Add ${missing.length} book${missing.length === 1 ? "" : "s"}`}
           </button>
         </section>
       )}

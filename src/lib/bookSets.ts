@@ -105,6 +105,21 @@ export const BOOK_SETS: SetDef[] = [
       [23, "Tintin and the Picaros"],
     ],
   },
+  {
+    key: "hp",
+    name: "Harry Potter",
+    author: "J. K. Rowling",
+    series: "Harry Potter",
+    titles: [
+      [1, "Harry Potter and the Philosopher's Stone"],
+      [2, "Harry Potter and the Chamber of Secrets"],
+      [3, "Harry Potter and the Prisoner of Azkaban"],
+      [4, "Harry Potter and the Goblet of Fire"],
+      [5, "Harry Potter and the Order of the Phoenix"],
+      [6, "Harry Potter and the Half-Blood Prince"],
+      [7, "Harry Potter and the Deathly Hallows"],
+    ],
+  },
 ];
 
 /** Hardy Boys Casefiles #5 goes to Currently Reading; everything else to In Pipeline */
