@@ -177,6 +177,12 @@ service cloud.firestore {
       allow write: if isAhaan();
     }
 
+    // Books (Library on Home): public read; covers live in images/{id}.
+    match /books/{id} {
+      allow read: if true;
+      allow write: if isAhaan();
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

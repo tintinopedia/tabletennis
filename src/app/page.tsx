@@ -2,6 +2,7 @@
 import { useAuth } from "@/components/AuthProvider";
 import { SponsorWall } from "@/components/sponsors/SponsorWall";
 import { WeekTimetable } from "@/components/timetable/WeekTimetable";
+import { Library } from "@/components/books/Library";
 import { Milestones } from "@/components/milestones/Milestones";
 import { fmtDate } from "@/lib/analytics";
 import { useAchievements, useActivities } from "@/lib/activities";
@@ -39,6 +40,8 @@ export default function Home() {
       )}
 
       <WeekTimetable />
+
+      <Library />
 
       <SponsorWall />
     </div>

@@ -15,6 +15,7 @@ import { SponsorsManager } from "@/components/studio/SponsorsManager";
 import { AchievementsEditor } from "@/components/studio/AchievementsEditor";
 import { ChessResultsImport } from "@/components/studio/chess/ChessResultsImport";
 import { MiscManager } from "@/components/studio/MiscManager";
+import { BooksManager } from "@/components/studio/BooksManager";
 import { ChessSessions } from "@/components/studio/chess/ChessSessions";
 import { ChessCourses } from "@/components/studio/chess/ChessCourses";
 import { ChessClasses, ChessGames, ChessTournaments } from "@/components/studio/chess/ChessRecords";
@@ -23,6 +24,7 @@ import { ChessComSetup } from "@/components/studio/chess/ChessComSetup";
 const SECTIONS = [
   ["tt", "Table Tennis"],
   ["chess", "Chess"],
+  ["books", "Books"],
   ["misc", "Miscellaneous"],
 ] as const;
 type SectionKey = (typeof SECTIONS)[number][0];
@@ -48,6 +50,7 @@ const TABS: Record<SectionKey, readonly (readonly [string, string])[]> = {
     ["achievements", "Achievements"],
     ["chesscom", "Chess.com"],
   ],
+  books: [["books", "Books"]],
   misc: [["activities", "Activities"]],
 };
 
@@ -90,7 +93,7 @@ function Studio() {
             </button>
           )}
         </div>
-        <div className="mt-4 grid grid-cols-3 gap-2" role="tablist" aria-label="Studio section">
+        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4" role="tablist" aria-label="Studio section">
           {SECTIONS.map(([k, label]) => (
             <button
               key={k}
@@ -142,6 +145,7 @@ function Studio() {
               {tab === "chesscom" && <ChessComSetup />}
             </>
           )}
+          {section === "books" && <BooksManager />}
           {section === "misc" && <MiscManager />}
         </div>
       </div>
