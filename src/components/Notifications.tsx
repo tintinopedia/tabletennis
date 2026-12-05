@@ -25,6 +25,9 @@ export function Notifications() {
   const { config, ready } = useChessConfig();
   const [open, setOpen] = useState(false);
   const [seen, setSeen] = useState<string[]>([]);
+  const [cleared, setCleared] = useState<string[]>([]);
+  const [lastCleared, setLastCleared] = useState<string[]>([]);
+  const [seenAtOpen, setSeenAtOpen] = useState<string[]>([]);
   const box = useRef<HTMLDivElement>(null);
   const today = todayIso();
   const tomorrow = addDays(today, 1);
@@ -32,6 +35,7 @@ export function Notifications() {
   useEffect(() => {
     try {
       setSeen(JSON.parse(localStorage.getItem("tt-notes-seen") ?? "[]"));
+      setCleared(JSON.parse(localStorage.getItem("tt-notes-cleared") ?? "[]"));
     } catch {}
   }, []);
   useEffect(() => {
@@ -41,7 +45,7 @@ export function Notifications() {
     return () => document.removeEventListener("mousedown", close);
   }, [open]);
 
-  const notes = useMemo<Note[]>(() => {
+  const allNotes = useMemo<Note[]>(() => {
     if (!courses || !plan || !absences || !ready) return [];
     const out: Note[] = [];
     const sched = schedule(plan, absences, config, today);
@@ -97,10 +101,36 @@ export function Notifications() {
     return out.sort((a, b) => a.when.localeCompare(b.when));
   }, [courses, plan, absences, classes, tournaments, config, ready, today, tomorrow]);
 
+  const notes = allNotes.filter((n) => !cleared.includes(n.id));
   const unseen = notes.filter((n) => !seen.includes(n.id)).length;
+  // "Older" = already seen before this time the panel was opened (or dated before today)
+  const isOlder = (n: Note) => seenAtOpen.includes(n.id) || n.when < today;
+  const older = notes.filter(isOlder);
+
+  const saveCleared = (ids: string[]) => {
+    const next = [...new Set(ids)].slice(-300);
+    setCleared(next);
+    try {
+      localStorage.setItem("tt-notes-cleared", JSON.stringify(next));
+    } catch {}
+  };
+  const clear = (ids: string[]) => {
+    if (!ids.length) return;
+    setLastCleared(ids);
+    saveCleared([...cleared, ...ids]);
+  };
+  const undo = () => {
+    saveCleared(cleared.filter((id) => !lastCleared.includes(id)));
+    setLastCleared([]);
+  };
+
   const toggle = () => {
     const next = !open;
     setOpen(next);
+    if (next) {
+      setSeenAtOpen(seen);
+      setLastCleared([]);
+    }
     if (next && unseen) {
       const ids = [...new Set([...seen, ...notes.map((n) => n.id)])].slice(-200);
       setSeen(ids);
@@ -121,9 +151,35 @@ export function Notifications() {
       </button>
       {open && (
         <div className="absolute right-0 top-11 z-50 w-[min(92vw,360px)] overflow-hidden rounded-2xl border border-line-2 bg-card shadow-2xl">
-          <p className="border-b border-line px-4 py-2.5 text-sm font-semibold">Notifications</p>
+          <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5">
+            <p className="text-sm font-semibold">Notifications</p>
+            {notes.length > 0 && (
+              <div className="flex items-center gap-1.5 text-xs">
+                <button
+                  onClick={() => clear(older.map((n) => n.id))}
+                  disabled={!older.length}
+                  className="rounded-full border border-line-2 px-2.5 py-1 font-semibold text-ink-2 transition hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Clear older{older.length ? ` (${older.length})` : ""}
+                </button>
+                <button onClick={() => clear(notes.map((n) => n.id))} className="rounded-full border border-line-2 px-2.5 py-1 font-semibold text-ink-2 transition hover:text-ink">
+                  Clear all
+                </button>
+              </div>
+            )}
+          </div>
+          {lastCleared.length > 0 && (
+            <div className="flex items-center justify-between border-b border-line bg-card-2/50 px-4 py-2 text-xs text-ink-2">
+              <span>
+                Cleared {lastCleared.length} notification{lastCleared.length > 1 ? "s" : ""}.
+              </span>
+              <button onClick={undo} className="font-semibold text-ink underline underline-offset-2">
+                Undo
+              </button>
+            </div>
+          )}
           <ul className="max-h-[70vh] divide-y divide-line overflow-y-auto">
-            {notes.length === 0 && <li className="px-4 py-6 text-center text-sm text-muted">Nothing for today or tomorrow.</li>}
+            {notes.length === 0 && <li className="px-4 py-6 text-center text-sm text-muted">{allNotes.length ? "All caught up." : "Nothing for today or tomorrow."}</li>}
             {notes.map((n) => {
               const inner = (
                 <>
@@ -132,14 +188,21 @@ export function Notifications() {
                 </>
               );
               return (
-                <li key={n.id} className={`px-4 py-3 ${seen.includes(n.id) ? "" : "bg-card-2/50"}`}>
-                  {n.href ? (
-                    <Link href={n.href} onClick={() => setOpen(false)} className="block hover:opacity-90">
-                      {inner}
-                    </Link>
-                  ) : (
-                    inner
-                  )}
+                <li key={n.id} className={`group flex items-start gap-2 px-4 py-3 ${seenAtOpen.includes(n.id) ? "" : "bg-card-2/50"}`}>
+                  <div className="min-w-0 flex-1">
+                    {n.href ? (
+                      <Link href={n.href} onClick={() => setOpen(false)} className="block hover:opacity-90">
+                        {inner}
+                      </Link>
+                    ) : (
+                      inner
+                    )}
+                  </div>
+                  <button onClick={() => clear([n.id])} aria-label="Clear this notification" title="Clear" className="-mr-1 grid h-6 w-6 shrink-0 place-items-center rounded-full text-muted transition hover:bg-card-2 hover:text-ink">
+                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden>
+                      <path d="M18 6 6 18M6 6l12 12" />
+                    </svg>
+                  </button>
                 </li>
               );
             })}
