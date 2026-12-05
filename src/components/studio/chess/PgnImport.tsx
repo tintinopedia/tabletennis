@@ -7,8 +7,8 @@ import { pgnDate, splitPgn, type PgnGame } from "@/lib/pgn";
 import { todayIso } from "@/lib/analytics";
 
 const AHAAN = "tintinopedia";
-type Card = { pgn: string; date: string; color: "" | "White" | "Black"; opponent: string; oppRating: string; result: "" | GameResult; event: string; round: string; timeControl: string; link: string };
-const blank = (date: string, event: string): Card => ({ pgn: "", date, color: "", opponent: "", oppRating: "", result: "", event, round: "", timeControl: "", link: "" });
+type Card = { file?: string; pgn: string; date: string; color: "" | "White" | "Black"; opponent: string; oppRating: string; ownRating: string; result: "" | GameResult; event: string; round: string; timeControl: string; link: string };
+const blank = (date: string, event: string): Card => ({ pgn: "", date, color: "", opponent: "", oppRating: "", ownRating: "", result: "", event, round: "", timeControl: "", link: "" });
 
 const tcOf = (raw?: string) => {
   const m = (raw ?? "").replace(/\s+/g, "").match(/^(\d+)(?:\+(\d+))?$/);
@@ -32,6 +32,7 @@ function fromPgn(c: Card, text: string): Card {
   const color = c.color || (w.includes(AHAAN) ? "White" : b.includes(AHAAN) ? "Black" : "");
   const opp = color === "White" ? h.Black : color === "Black" ? h.White : "";
   const oppElo = color === "White" ? h.BlackElo : color === "Black" ? h.WhiteElo : "";
+  const ownElo = color === "White" ? h.WhiteElo : color === "Black" ? h.BlackElo : "";
   const link = h.Link ?? h.Site ?? "";
   return {
     ...c,
@@ -40,6 +41,7 @@ function fromPgn(c: Card, text: string): Card {
     color,
     opponent: c.opponent || (opp && opp !== "?" ? opp : ""),
     oppRating: c.oppRating || (Number(oppElo) > 0 ? oppElo! : ""),
+    ownRating: c.ownRating || (Number(ownElo) > 0 ? ownElo! : ""),
     result: c.result || resultFor(scoreOf(g), color),
     event: h.Event && h.Event !== "?" ? h.Event : c.event,
     round: c.round || (Number(h.Round) > 0 ? h.Round! : ""),
@@ -102,6 +104,7 @@ export function PgnImport() {
           date: c.date,
           opponent: c.opponent.trim(),
           oppRating: Number(c.oppRating) > 0 ? Number(c.oppRating) : null,
+          ownRating: Number(c.ownRating) > 0 ? Number(c.ownRating) : null,
           color: c.color as "White" | "Black",
           result: c.result as GameResult,
           event: [c.event.trim() || "CircleChess", round > 0 ? `R${round}` : ""].filter(Boolean).join(" "),
@@ -156,6 +159,28 @@ export function PgnImport() {
         </div>
       </div>
 
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+        <label className="btn cursor-pointer">
+          Upload PGN files (one card per game)
+          <input
+            type="file"
+            multiple
+            accept=".pgn,.txt,text/plain"
+            className="hidden"
+            onChange={async (e) => {
+              const files = [...(e.target.files ?? [])];
+              e.target.value = "";
+              const out: Card[] = [];
+              for (const f of files) for (const g of splitPgn(await f.text())) out.push({ ...fromPgn(blank(date, event), g.raw), file: f.name });
+              if (!out.length) return showToast("No games found in those files");
+              setCards((cur) => [...cur.filter((c) => c.pgn.trim()), ...out]);
+              setCount(String(out.length));
+            }}
+          />
+        </label>
+        <span className="text-muted">Select several files at once; each game gets its own card.</span>
+      </div>
+
       <details className="mt-3 text-sm">
         <summary className="cursor-pointer text-muted">Or paste several PGNs at once (one card per game)</summary>
         <textarea className={`${inp} mt-2 min-h-[6rem] font-mono text-xs`} value={bulk} onChange={(e) => setBulk(e.target.value)} placeholder="Paste all games one after another, each starting with its [Variant ...] or [Event ...] line" />
@@ -174,6 +199,24 @@ export function PgnImport() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="font-semibold">Game {i + 1}</p>
                   <p className={`text-xs ${miss.length ? "text-muted" : dup ? "text-muted" : "text-good"}`}>{miss.length ? `Needs: ${miss.join(", ")}` : dup ? "Already imported" : "Ready"}</p>
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                  <label className="btn cursor-pointer">
+                    Choose PGN file
+                    <input
+                      type="file"
+                      accept=".pgn,.txt,text/plain"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const f = e.target.files?.[0];
+                        e.target.value = "";
+                        if (!f) return;
+                        setPgn(i, await f.text());
+                        setCard(i, { file: f.name });
+                      }}
+                    />
+                  </label>
+                  <span className="text-muted">{c.file ? c.file : "or paste below"}</span>
                 </div>
                 <textarea className={`${inp} mt-2 min-h-[5rem] font-mono text-xs`} value={c.pgn} onChange={(e) => setPgn(i, e.target.value)} placeholder="Paste this game's PGN" />
                 <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -211,8 +254,12 @@ export function PgnImport() {
                     <input type="date" className={inp} value={c.date} onChange={(e) => setCard(i, { date: e.target.value })} />
                   </label>
                   <label className="grid gap-1 text-sm">
-                    <span className="text-muted">Opponent rating</span>
+                    <span className="text-muted">Opponent rating (CircleChess)</span>
                     <input type="number" className={inp} value={c.oppRating} onChange={(e) => setCard(i, { oppRating: e.target.value })} />
+                  </label>
+                  <label className="grid gap-1 text-sm">
+                    <span className="text-muted">Ahaan&apos;s rating (CircleChess)</span>
+                    <input type="number" className={inp} value={c.ownRating} onChange={(e) => setCard(i, { ownRating: e.target.value })} />
                   </label>
                   <label className="grid gap-1 text-sm">
                     <span className="text-muted">Round</span>

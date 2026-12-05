@@ -34,7 +34,7 @@ export function GamesTab({ games, cc, canEdit, onDone }: { games: ChessGame[]; c
       oppRating: g.oppRating,
       color: g.color,
       result: g.result,
-      meta: [g.timeControl, g.event].filter(Boolean).join(" · "),
+      meta: [g.ownRating ? `Ahaan ${g.ownRating}` : "", g.timeControl, g.event].filter(Boolean).join(" · "),
       link: g.link,
       notes: g.notes ?? "",
       manual: g,

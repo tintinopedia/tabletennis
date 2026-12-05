@@ -33,7 +33,7 @@ export type ChessComConfig = { username: string; months: number; show: boolean }
 export type ClassStatus = "upcoming" | "attended" | "absent";
 export type ChessClass = { id: string; number: string; topic: string; date: string; time?: string; coach: string; homework?: string; status: ClassStatus; notes?: string; createdAt: number };
 export type GameResult = "Win" | "Loss" | "Draw";
-export type ChessGame = { id: string; date: string; opponent: string; oppRating?: number | null; color: "White" | "Black"; result: GameResult; event?: string; timeControl?: string; link?: string; notes?: string; source?: "chess-results" | "circlechess"; round?: number; pgn?: string; createdAt: number };
+export type ChessGame = { id: string; date: string; opponent: string; oppRating?: number | null; ownRating?: number | null; color: "White" | "Black"; result: GameResult; event?: string; timeControl?: string; link?: string; notes?: string; source?: "chess-results" | "circlechess"; round?: number; pgn?: string; createdAt: number };
 export type TournamentStatus = "upcoming" | "completed";
 export type ChessTournament = { id: string; name: string; startDate: string; endDate?: string; venue?: string; format?: string; rounds?: number | null; points?: number | null; rank?: string; status: TournamentStatus; link?: string; notes?: string; createdAt: number };
 
