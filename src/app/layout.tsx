@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/inter";
+import { HomeLoader } from "@/components/HomeLoader";
 import "@fontsource/barlow-condensed/600.css";
 import "@fontsource/barlow-condensed/700.css";
 import "./globals.css";
@@ -31,6 +32,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <footer className="fixed inset-x-0 bottom-0 z-30 hidden border-t border-line bg-paper/90 py-2 text-center text-xs text-muted backdrop-blur md:block">
               © 2026 Tintin · My Journal. All rights reserved.
             </footer>
+            <HomeLoader />
           </DataProvider>
         </AuthProvider>
       </body>

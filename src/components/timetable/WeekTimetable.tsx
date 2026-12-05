@@ -29,7 +29,8 @@ export function WeekTimetable() {
     fetch(`/api/timetable?week=${week}`)
       .then((r) => r.json())
       .then((j: Feed) => live && setFeed(j))
-      .catch(() => live && setFeed({ configured: false }));
+      .catch(() => live && setFeed({ configured: false }))
+      .finally(() => window.dispatchEvent(new Event("tt:timetable-ready")));
     const t = setInterval(() => setNow(new Date()), 60000);
     return () => {
       live = false;

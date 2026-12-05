@@ -6,12 +6,30 @@ import { Library } from "@/components/books/Library";
 import { Milestones } from "@/components/milestones/Milestones";
 import { fmtDate } from "@/lib/analytics";
 import { useAchievements, useActivities } from "@/lib/activities";
+import { useEffect, useState } from "react";
+import { signalHomeReady } from "@/components/HomeLoader";
+import { useBooks } from "@/lib/books";
+import { useSponsors } from "@/components/sponsors/useSponsors";
 
 /** Home: Tintin's profile across every activity, with achievements and accolades */
 export default function Home() {
-  const { user } = useAuth();
-  const acts = useActivities() ?? [];
-  const achievements = useAchievements(!!user) ?? [];
+  const { user, loading } = useAuth();
+  const rawActs = useActivities();
+  const rawAch = useAchievements(!!user);
+  const books = useBooks();
+  const sponsors = useSponsors();
+  const [timetable, setTimetable] = useState(false);
+  useEffect(() => {
+    const on = () => setTimetable(true);
+    window.addEventListener("tt:timetable-ready", on);
+    return () => window.removeEventListener("tt:timetable-ready", on);
+  }, []);
+  const ready = !loading && !!rawActs && !!rawAch && !!books && !!sponsors && timetable;
+  useEffect(() => {
+    if (ready) signalHomeReady();
+  }, [ready]);
+  const acts = rawActs ?? [];
+  const achievements = rawAch ?? [];
   const shownActs = acts.filter((a) => a.showOnHome || user);
 
   return (
