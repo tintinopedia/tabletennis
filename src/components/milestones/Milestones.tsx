@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
+import { youtubeId } from "@/lib/plan";
 import { GENERAL, activityName, useAchievements, useActivities, type Achievement } from "@/lib/activities";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -17,6 +18,7 @@ export function Milestones() {
   const [filter, setFilter] = useState("all");
   const [active, setActive] = useState<string | null>(null);
   const [zoom, setZoom] = useState<Achievement | null>(null);
+  const [play, setPlay] = useState<{ id: string; title: string } | null>(null);
   const feed = useRef<HTMLDivElement>(null);
 
   const list = useMemo(() => (rows ?? []).filter((a) => (user ? true : a.published) && (filter === "all" || a.activity === filter)), [rows, filter, user]);
@@ -107,6 +109,7 @@ export function Milestones() {
                   <ul className="space-y-3">
                     {items.map((a) => {
                       const d = new Date(a.date + "T00:00:00");
+                      const yt = a.video ? youtubeId(a.video) : null;
                       return (
                         <li key={a.id} className="grid grid-cols-[56px_minmax(0,1fr)] gap-3 rounded-2xl border border-line bg-card p-3 sm:grid-cols-[64px_minmax(0,1fr)_auto] sm:gap-4 sm:p-4">
                           <div className="rounded-xl bg-card-2 py-2 text-center">
@@ -124,7 +127,7 @@ export function Milestones() {
                             {(a.event || a.level) && <p className="text-xs text-muted">{[a.event, a.level].filter(Boolean).join(" · ")}</p>}
                             {a.notes && <p className="mt-1 whitespace-pre-line text-sm text-ink-2">{a.notes}</p>}
                             <div className="mt-2 flex flex-wrap gap-3 text-sm">
-                              {a.video && (
+                              {a.video && !yt && (
                                 <a href={a.video} target="_blank" rel="noopener noreferrer" className="font-medium text-[#8fbcf3] hover:underline">
                                   ▶ Watch video
                                 </a>
@@ -136,11 +139,28 @@ export function Milestones() {
                               )}
                             </div>
                           </div>
-                          {a.image && (
-                            <button onClick={() => setZoom(a)} className="col-span-2 overflow-hidden rounded-xl sm:col-span-1 sm:w-56" aria-label={`Enlarge picture: ${a.title}`}>
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img src={a.image} alt={a.title} className="h-40 w-full object-cover transition hover:scale-105 sm:h-28" />
-                            </button>
+                          {(a.image || yt) && (
+                            <div className="col-span-2 flex flex-col gap-2 sm:col-span-1 sm:w-56">
+                              {yt && (
+                                <button onClick={() => setPlay({ id: yt, title: a.title })} className="group relative overflow-hidden rounded-xl bg-black" aria-label={`Play video: ${a.title}`}>
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img src={`https://i.ytimg.com/vi/${yt}/hqdefault.jpg`} alt="" loading="lazy" className="h-40 w-full object-cover opacity-90 transition group-hover:scale-105 group-hover:opacity-100 sm:h-28" />
+                                  <span className="absolute inset-0 grid place-items-center">
+                                    <span className="grid h-11 w-16 place-items-center rounded-xl bg-[#ff0033] shadow-lg transition group-hover:scale-110 sm:h-9 sm:w-12">
+                                      <svg viewBox="0 0 24 24" width="18" height="18" fill="#fff" aria-hidden>
+                                        <path d="M8 5v14l11-7z" />
+                                      </svg>
+                                    </span>
+                                  </span>
+                                </button>
+                              )}
+                              {a.image && (
+                                <button onClick={() => setZoom(a)} className="overflow-hidden rounded-xl" aria-label={`Enlarge picture: ${a.title}`}>
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img src={a.image} alt={a.title} className="h-40 w-full object-cover transition hover:scale-105 sm:h-28" />
+                                </button>
+                              )}
+                            </div>
                           )}
                         </li>
                       );
@@ -152,6 +172,21 @@ export function Milestones() {
           </div>
         )}
       </div>
+
+      {play && (
+        <div role="dialog" aria-label={play.title} className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/85 p-4" onClick={() => setPlay(null)}>
+          <div className="aspect-video w-full max-w-4xl overflow-hidden rounded-2xl bg-black shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <iframe
+              src={`https://www.youtube-nocookie.com/embed/${play.id}?autoplay=1&rel=0`}
+              title={play.title}
+              className="h-full w-full"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowFullScreen
+            />
+          </div>
+          <p className="mt-3 text-sm text-ink-2">{play.title} · tap outside to close</p>
+        </div>
+      )}
 
       {zoom?.image && (
         <div role="dialog" aria-label={zoom.title} className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-4" onClick={() => setZoom(null)}>
