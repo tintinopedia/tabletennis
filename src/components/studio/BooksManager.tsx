@@ -4,14 +4,18 @@ import { ConfirmButton, Field, Toast, Toggle, useToast } from "../ui";
 import { BookCover } from "../books/BookCover";
 import { newId, put, remove, saveError } from "@/lib/store";
 import { compressImage } from "@/lib/image";
-import { BOOK_STATUSES, dateLabel, moveBook, needsDate, shelfOrder, thisMonth, useBooks, whenLabel, type Book, type BookStatus } from "@/lib/books";
+import { BOOK_STATUSES, dateLabel, moveBook, needsDate, shelfOrder, thisMonth, useBooks, useCoverBackfill, whenLabel, type Book, type BookStatus } from "@/lib/books";
 import { BOOK_SETS, presetBooks } from "@/lib/bookSets";
+import { findCover } from "@/lib/covers";
 
 type Draft = Book & { isNew: boolean; newImage?: string | null };
 
 /** Studio > Books: books Ahaan has read, is reading, or plans to read. Shown in the Library on Home. */
 export function BooksManager() {
-  const books = useBooks() ?? [];
+  const all = useBooks();
+  const books = all ?? [];
+  useCoverBackfill(all, true);
+  const [finding, setFinding] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -19,9 +23,9 @@ export function BooksManager() {
 
   const start = (b?: Book, status?: BookStatus) => {
     setErr(null);
-    if (!b) return setDraft({ id: newId(), title: "", author: "", series: "", link: "", status: "reading", readOn: thisMonth(), createdAt: Date.now(), isNew: true });
+    if (!b) return setDraft({ id: newId(), title: "", author: "", series: "", link: "", status: "reading", readOn: thisMonth(), coverUrl: "", createdAt: Date.now(), isNew: true });
     const st = status ?? b.status;
-    setDraft({ ...b, series: b.series ?? "", link: b.link ?? "", status: st, readOn: st === b.status ? b.readOn ?? "" : thisMonth(), isNew: false });
+    setDraft({ ...b, series: b.series ?? "", link: b.link ?? "", coverUrl: b.coverUrl ?? "", status: st, readOn: st === b.status ? b.readOn ?? "" : thisMonth(), isNew: false });
   };
 
   // Book sets not yet on the shelves (fixed ids, so nothing is added twice)
@@ -52,6 +56,7 @@ export function BooksManager() {
     if (!draft.author.trim()) return setErr("Add the author.");
     const link = (draft.link ?? "").trim();
     if (link && !/^https?:\/\//i.test(link)) return setErr("The store link should start with https://");
+    if ((draft.coverUrl ?? "").trim() && !/^https?:\/\//i.test((draft.coverUrl ?? "").trim())) return setErr("The cover link should start with https://");
     if (needsDate(draft.status) && !draft.readOn) return setErr(draft.status === "read" ? "Add the month it was read." : "Add the month he started reading it.");
     setErr(null);
     setBusy(true);
@@ -64,6 +69,9 @@ export function BooksManager() {
       const doc: Omit<Book, "id"> = { title: draft.title.trim(), author: draft.author.trim(), status: draft.status, createdAt: draft.createdAt, updatedAt: Date.now() };
       if (link) doc.link = link;
       if (draft.series?.trim()) doc.series = draft.series.trim();
+      const cover = (draft.coverUrl ?? "").trim();
+      if (cover) doc.coverUrl = cover;
+      else if (books.find((x) => x.id === draft.id)?.coverUrl || draft.coverChecked) doc.coverChecked = true; // cleared on purpose: don't look one up again
       if (needsDate(draft.status) && draft.readOn) doc.readOn = draft.readOn;
       if (draft.hidden) doc.hidden = true;
       if (imageId && draft.newImage !== null) doc.imageId = imageId;
@@ -131,6 +139,8 @@ export function BooksManager() {
             <label className="group relative block w-[140px] cursor-pointer overflow-hidden rounded-md border border-dashed border-line-2">
               {coverSrc || (draft.imageId && draft.newImage !== null) ? (
                 <BookCover imageId={coverSrc ? undefined : draft.imageId} src={coverSrc ?? undefined} title={draft.title || "Book"} author={draft.author} />
+              ) : draft.coverUrl ? (
+                <BookCover coverUrl={draft.coverUrl} lookup={false} title={draft.title || "Book"} author={draft.author} />
               ) : (
                 <span className="grid aspect-[2/3] place-items-center bg-card-2 p-2 text-center text-sm text-muted">
                   Tap to upload
@@ -194,6 +204,28 @@ export function BooksManager() {
                 ))}
               </div>
             </div>
+            <div className="sm:col-span-2">
+              <p className="text-sm font-semibold">
+                Cover from the internet <span className="text-xs font-normal text-muted">used when no image is uploaded</span>
+              </p>
+              <div className="mt-1 flex gap-2">
+                <input className="field min-w-0 flex-1 px-3 py-2" placeholder="https://covers.openlibrary.org/..." value={draft.coverUrl ?? ""} onChange={(e) => setDraft({ ...draft, coverUrl: e.target.value })} />
+                <button
+                  type="button"
+                  className="btn btn-ghost shrink-0"
+                  disabled={finding || !draft.title.trim()}
+                  onClick={async () => {
+                    setFinding(true);
+                    const u = await findCover(draft.title.trim(), draft.author.trim());
+                    setFinding(false);
+                    if (u) setDraft((d) => (d ? { ...d, coverUrl: u } : d));
+                    else setErr("No cover found online. Upload a photo or paste an image link.");
+                  }}
+                >
+                  {finding ? "Finding…" : "Find online"}
+                </button>
+              </div>
+            </div>
             {needsDate(draft.status) && (
               <Field label={dateLabel(draft.status)} hint="month and year">
                 <input type="month" className="field w-full px-3 py-2" max={thisMonth()} value={draft.readOn ?? ""} onChange={(e) => setDraft({ ...draft, readOn: e.target.value })} />
@@ -229,7 +261,7 @@ export function BooksManager() {
               <ul className="mt-3 divide-y divide-line">
                 {list.map((b) => (
                   <li key={b.id} className="flex items-center gap-3 py-3">
-                    <BookCover imageId={b.imageId} title={b.title} author={b.author} series={b.series} className={`w-12 shrink-0 ${b.hidden ? "opacity-40" : ""}`} />
+                    <BookCover imageId={b.imageId} coverUrl={b.coverUrl} lookup={!b.coverChecked} title={b.title} author={b.author} series={b.series} className={`w-12 shrink-0 ${b.hidden ? "opacity-40" : ""}`} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-semibold">{b.title}</p>
                       <p className="truncate text-xs text-ink-2">

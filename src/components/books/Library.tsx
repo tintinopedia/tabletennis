@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { BookCover } from "./BookCover";
 import { useAuth } from "@/components/AuthProvider";
 import { saveError } from "@/lib/store";
-import { BOOK_STATUSES, dateLabel, moveBook, needsDate, shelfOrder, thisMonth, useBooks, whenLabel, type Book, type BookStatus } from "@/lib/books";
+import { BOOK_STATUSES, dateLabel, moveBook, needsDate, shelfOrder, thisMonth, useBooks, useCoverBackfill, whenLabel, type Book, type BookStatus } from "@/lib/books";
 
 const ROW = 136; // px per shelf row (book + plank)
 const PLANK = 16;
@@ -16,6 +16,7 @@ const label = (s: BookStatus) => BOOK_STATUSES.find(([k]) => k === s)![1];
 export function Library() {
   const { user } = useAuth();
   const all = useBooks();
+  useCoverBackfill(all, !!user);
   const [open, setOpen] = useState<Book | null>(null);
   const [target, setTarget] = useState<BookStatus | null>(null);
   const [month, setMonth] = useState(thisMonth());
@@ -96,7 +97,7 @@ export function Library() {
       {open && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4" onClick={() => !busy && setOpen(null)} role="dialog" aria-modal aria-label={open.title}>
           <div className="card flex w-full max-w-md gap-4 p-5" onClick={(e) => e.stopPropagation()}>
-            <BookCover imageId={open.imageId} title={open.title} author={open.author} series={open.series} className="w-28 shrink-0 self-start shadow-xl" />
+            <BookCover imageId={open.imageId} coverUrl={open.coverUrl} lookup={!open.coverChecked} title={open.title} author={open.author} series={open.series} className="w-28 shrink-0 self-start shadow-xl" />
             <div className="min-w-0 flex-1">
               <p className="eyebrow">{label(open.status)}</p>
               {open.series && <p className="text-xs text-muted">{open.series}</p>}
@@ -240,7 +241,7 @@ function Cabinet({ cols, expanded, onToggle, over, dnd, onOpen }: { cols: Col[];
                         className={`relative shrink-0 transition-transform duration-200 hover:-translate-y-2 focus-visible:-translate-y-2 ${dnd ? "cursor-grab active:cursor-grabbing" : ""}`}
                         style={{ width: BOOK_W }}
                       >
-                        <BookCover imageId={b.imageId} title={b.title} author={b.author} series={b.series} className="shadow-[4px_2px_6px_rgba(0,0,0,.65),1px_0_0_rgba(255,255,255,.08)]" />
+                        <BookCover imageId={b.imageId} coverUrl={b.coverUrl} lookup={!b.coverChecked} title={b.title} author={b.author} series={b.series} className="shadow-[4px_2px_6px_rgba(0,0,0,.65),1px_0_0_rgba(255,255,255,.08)]" />
                       </button>
                     ))}
                     {r === 0 && c.list.length === 0 && <span className="self-center pb-6 text-xs italic text-[#c9a77a]/60">{dnd ? "Drop a book here" : "Empty shelf"}</span>}

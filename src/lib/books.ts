@@ -16,7 +16,9 @@ export type Book = {
   series?: string; // e.g. "Famous Five #3"
   link?: string; // store link (Amazon, Flipkart, ...)
   status: BookStatus;
-  imageId?: string; // front cover in images/{id}
+  imageId?: string; // front cover uploaded in Studio (images/{id}); wins over coverUrl
+  coverUrl?: string; // front cover found online (Open Library) or pasted link
+  coverChecked?: boolean; // looked online and found nothing
   hidden?: boolean; // kept in Studio but not shown on the Home shelf
   readOn?: string; // "YYYY-MM": month it was read (Read) or started (Currently Reading)
   createdAt: number;
@@ -52,4 +54,26 @@ export async function moveBook(b: Book, status: BookStatus, readOn?: string) {
   if (needsDate(status) && readOn) next.readOn = readOn;
   else delete next.readOn;
   await put("books", id, next);
+}
+
+/** Signed in: look up and save online covers for books that have none (once per book) */
+export function useCoverBackfill(books: Book[] | null, enabled: boolean) {
+  useEffect(() => {
+    if (!enabled || !books) return;
+    let stop = false;
+    (async () => {
+      const { findCover } = await import("./covers");
+      for (const b of books) {
+        if (stop) return;
+        if (b.imageId || b.coverUrl || b.coverChecked) continue;
+        const url = await findCover(b.title, b.author);
+        if (stop) return;
+        const { id, ...rest } = b;
+        await put("books", id, url ? { ...rest, coverUrl: url } : { ...rest, coverChecked: true }).catch(() => {});
+      }
+    })();
+    return () => {
+      stop = true;
+    };
+  }, [books, enabled]);
 }
