@@ -5,9 +5,6 @@ import { useAuth } from "@/components/AuthProvider";
 import { saveError } from "@/lib/store";
 import { BOOK_STATUSES, dateLabel, moveBook, needsDate, shelfOrder, thisMonth, useBooks, useCoverBackfill, whenLabel, type Book, type BookStatus } from "@/lib/books";
 
-const ROW = 136; // px per shelf row (book + plank)
-const PLANK = 16;
-const ROWS_SHOWN = 3; // rows before "Show all"
 const ORDER: BookStatus[] = ["read", "reading", "pipeline"];
 const label = (s: BookStatus) => BOOK_STATUSES.find(([k]) => k === s)![1];
 
@@ -155,26 +152,78 @@ export function Library() {
 
 /* ------------------------------ cabinet ------------------------------ */
 
-/** Wood grain as an SVG noise texture: streaks run along x for "h", along y for "v" */
-const grain = (dir: "h" | "v", strength = 1, seed = 3) => {
-  const f = dir === "h" ? "0.006 0.22" : "0.22 0.006";
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='480' height='480'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='${f}' numOctaves='4' seed='${seed}'/><feColorMatrix values='0 0 0 0 0.16 0 0 0 0 0.08 0 0 0 0 0.03 0 0 0 ${1.6 * strength} ${-0.62 * strength}'/></filter><rect width='100%' height='100%' filter='url(%23g)'/></svg>`;
+/** Wood grain: two noise layers (long fibres + fine pores), streaks along x ("h") or y ("v") */
+const tex = (dir: "h" | "v", seed: number, coarse: boolean, alpha: number) => {
+  const f = coarse ? (dir === "h" ? "0.004 0.09" : "0.09 0.004") : dir === "h" ? "0.02 0.5" : "0.5 0.02";
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='520' height='520'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='${f}' numOctaves='${coarse ? 3 : 2}' seed='${seed}'/><feColorMatrix values='0 0 0 0 0.13 0 0 0 0 0.06 0 0 0 0 0.02 0 0 0 ${2.2 * alpha} ${-0.9 * alpha}'/></filter><rect width='100%' height='100%' filter='url(%23g)'/></svg>`;
   return `url("data:image/svg+xml,${svg.replace(/</g, "%3C").replace(/>/g, "%3E").replace(/#/g, "%23").replace(/"/g, "'")}")`;
 };
-const WOOD = { light: "#a26a3c", mid: "#83512b", dark: "#5c361b", deep: "#3a2110" };
-const woodH = (top = WOOD.light, bottom = WOOD.mid) => ({ backgroundImage: `${grain("h")}, linear-gradient(180deg, ${top}, ${bottom})` });
-const woodV = (l = WOOD.mid, r = WOOD.dark) => ({ backgroundImage: `${grain("v")}, linear-gradient(90deg, ${l}, ${r})` });
+const W = { hi: "#b37a48", light: "#9c6337", mid: "#7e4b27", dark: "#5a331a", deep: "#36200f" };
+const wood = (dir: "h" | "v", a = W.light, b = W.mid, seed = 3): CSSProperties => ({
+  backgroundImage: `${tex(dir, seed, true, 1)}, ${tex(dir, seed + 5, false, 0.55)}, linear-gradient(${dir === "h" ? "180deg" : "90deg"}, ${a}, ${b})`,
+});
 
-const BOOK_W = 72;
-const GAP = 10;
-const PAD = 14;
+/* -------------------------------- spines ------------------------------- */
+const hash = (s: string) => [...s].reduce((n, c) => (Math.imul(n, 31) + c.charCodeAt(0)) >>> 0, 7);
+// cloth colours [spine, text, band]
+const CLOTH: [string, string, string][] = [
+  ["#7a1f1f", "#f3e2c0", "#d4ad5b"],
+  ["#1f3157", "#eae2cc", "#c9a24f"],
+  ["#1f4a33", "#efe6cd", "#c9a24f"],
+  ["#c79a2e", "#2a1a0a", "#5a3a12"],
+  ["#e9dfc8", "#3a2414", "#9c2c22"],
+  ["#20262d", "#e6d6b0", "#c9a24f"],
+  ["#5b2a52", "#f1e3c8", "#d0aa58"],
+  ["#2b5d63", "#eef0e4", "#d8b76a"],
+  ["#8a4a1e", "#f6e7c9", "#e1c07a"],
+  ["#3c4a1f", "#f0e8cf", "#cfae5f"],
+];
+const seriesName = (b: Book) => (b.series ? b.series.replace(/\s*#\d+\s*$/, "") : "");
+const seriesNo = (b: Book) => b.series?.match(/#(\d+)\s*$/)?.[1];
+function spineOf(b: Book) {
+  const key = seriesName(b) || b.title;
+  const h = hash(key);
+  const t = hash(b.title);
+  return {
+    cloth: CLOTH[h % CLOTH.length],
+    height: 98 + (h % 20) - (seriesName(b) ? 0 : t % 8), // a set shares its height
+    width: seriesName(b) ? 26 + (h % 3) + (t % 3) : 24 + (t % 10),
+  };
+}
+/** Spine text: drop a repeated series prefix ("Harry Potter and the Goblet of Fire" -> "Goblet of Fire") */
+function spineTitle(b: Book) {
+  const sn = seriesName(b);
+  if (!sn) return b.title;
+  const short = b.title.replace(new RegExp(`^${sn.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s+and\\s+the|:)\\s+`, "i"), "");
+  return short || b.title;
+}
+
+const ROW_H = 132; // space above each plank
+const GAP = 2;
+const INSET = 12; // inside the door frame
+const ROWS_VISIBLE = 5;
+
+/** Pack spines left to right; a new shelf starts when the next one won't fit */
+function pack(list: Book[], inner: number) {
+  const rows: Book[][] = [[]];
+  let w = 0;
+  for (const b of list) {
+    const bw = spineOf(b).width + GAP;
+    if (w + bw > inner && rows[rows.length - 1].length) {
+      rows.push([]);
+      w = 0;
+    }
+    rows[rows.length - 1].push(b);
+    w += bw;
+  }
+  return rows;
+}
 
 type Col = { s: BookStatus; label: string; list: Book[] };
 type Dnd = { over: (s: BookStatus) => void; leave: (s: BookStatus) => void; drop: (s: BookStatus, id: string) => void; end: () => void } | null;
 
 function Cabinet({ cols, expanded, onToggle, over, dnd, onOpen }: { cols: Col[]; expanded: Record<string, boolean>; onToggle: (s: BookStatus) => void; over: BookStatus | null; dnd: Dnd; onOpen: (b: Book) => void }) {
-  // books per shelf in each compartment (measured), and whether the compartments sit side by side
-  const [perRow, setPerRow] = useState<Record<string, number>>({});
+  const [inner, setInner] = useState<Record<string, number>>({});
   const [wide, setWide] = useState(false);
   useEffect(() => {
     const mq = window.matchMedia("(min-width: 768px)");
@@ -183,79 +232,74 @@ function Cabinet({ cols, expanded, onToggle, over, dnd, onOpen }: { cols: Col[];
     mq.addEventListener("change", on);
     return () => mq.removeEventListener("change", on);
   }, []);
-  const rowsOf = (c: Col) => {
-    const n = Math.max(1, perRow[c.s] ?? 4);
-    const need = Math.max(1, Math.ceil(c.list.length / n));
-    return { need, shown: expanded[c.s] ? need : Math.min(need, ROWS_SHOWN) };
-  };
-  // side by side, every compartment gets the same number of shelves so the planks line up
-  const level = wide ? Math.max(...cols.map((c) => rowsOf(c).shown)) : 0;
+  const packed = cols.map((c) => {
+    const rows = pack(c.list, Math.max(60, (inner[c.s] ?? 300) - INSET * 2));
+    return { ...c, rows, shown: expanded[c.s] ? rows.length : Math.min(rows.length, ROWS_VISIBLE) };
+  });
+  const level = wide ? Math.max(...packed.map((c) => c.shown)) : 0;
 
   return (
-    <div className="relative mx-auto select-none" aria-label="Bookshelf">
-      {/* crown moulding */}
-      <div className="relative -mx-1.5 h-5 rounded-t-md sm:-mx-2.5 sm:h-6" style={{ ...woodH("#b07644", WOOD.mid), boxShadow: "inset 0 2px 0 rgba(255,225,185,.35), inset 0 -3px 4px rgba(0,0,0,.35), 0 3px 6px rgba(0,0,0,.45)" }} />
-      <div className="relative -mx-0.5 h-2.5 sm:-mx-1" style={{ ...woodH(WOOD.dark, WOOD.deep), boxShadow: "inset 0 1px 0 rgba(255,220,180,.18), 0 2px 4px rgba(0,0,0,.5)" }} />
+    <div className="relative select-none" aria-label="Bookshelf">
+      {/* stepped crown moulding */}
+      <div className="relative z-10 -mx-2 h-3 rounded-t-[4px] sm:-mx-3" style={{ ...wood("h", W.hi, W.light, 11), boxShadow: "inset 0 1px 0 rgba(255,230,195,.45), 0 2px 3px rgba(0,0,0,.5)" }} />
+      <div className="relative -mx-1 h-2.5 sm:-mx-1.5" style={{ ...wood("h", W.mid, W.dark, 12), boxShadow: "inset 0 1px 0 rgba(255,220,180,.2), 0 2px 3px rgba(0,0,0,.5)" }} />
+      <div className="relative h-7 px-3" style={{ ...wood("h", W.light, W.mid, 13), boxShadow: "inset 0 1px 0 rgba(255,225,190,.25), inset 0 -2px 3px rgba(0,0,0,.35)" }}>
+        <span className="absolute inset-x-3 bottom-1.5 h-px bg-black/30" />
+        <span className="absolute inset-x-3 bottom-1 h-px bg-[#ffd9a8]/15" />
+      </div>
 
-      {/* carcass: side posts and dividers are the wood showing between the compartments */}
-      <div className="grid gap-3.5 p-3.5 sm:gap-4 sm:p-4 md:grid-cols-[1.4fr_1fr_1.6fr]" style={{ ...woodV(WOOD.mid, "#6e4222"), boxShadow: "inset 2px 0 0 rgba(255,220,180,.12), inset -2px 0 0 rgba(0,0,0,.35)" }}>
-        {cols.map((c) => {
-          const { need, shown } = rowsOf(c);
-          const rows = Math.max(shown, level, 1);
-          const n = Math.max(1, perRow[c.s] ?? 4);
+      {/* carcass */}
+      <div
+        className="grid gap-3 px-3 pb-3 pt-2 sm:gap-3.5 sm:px-3.5 md:grid-cols-[1.15fr_0.85fr_2fr]"
+        style={{ ...wood("v", W.mid, "#6c3f20", 21), boxShadow: "inset 3px 0 0 rgba(255,220,180,.10), inset -3px 0 0 rgba(0,0,0,.35)" }}
+      >
+        {packed.map((c, ci) => {
+          const rows = Math.max(c.shown, level, 1);
           return (
             <div key={c.s} className="flex min-w-0 flex-col">
-              {/* brass plaque on the top rail */}
-              <div className="mb-2.5 flex items-center justify-center">
+              {/* brass plaque on the rail above the door */}
+              <div className="mb-2 flex h-6 items-center justify-center">
                 <span
-                  className="relative inline-flex items-center gap-2 rounded-[3px] px-3 py-[3px] font-display text-[13px] font-bold uppercase tracking-[0.16em]"
-                  style={{ background: "linear-gradient(180deg,#f1d58f,#c89a45 45%,#9c7329)", color: "#3a2412", boxShadow: "inset 0 1px 0 rgba(255,255,255,.6), inset 0 -1px 0 rgba(0,0,0,.35), 0 1px 2px rgba(0,0,0,.6)", textShadow: "0 1px 0 rgba(255,240,200,.5)" }}
+                  className="relative inline-flex items-center gap-2 rounded-[2px] px-2.5 py-[2px] font-display text-[12px] font-bold uppercase tracking-[0.18em]"
+                  style={{ background: "linear-gradient(180deg,#f4dc9c,#cfa24c 45%,#9a7028)", color: "#3a2412", boxShadow: "inset 0 1px 0 rgba(255,255,255,.65), inset 0 -1px 0 rgba(0,0,0,.35), 0 1px 2px rgba(0,0,0,.7)", textShadow: "0 1px 0 rgba(255,240,200,.5)" }}
                 >
                   <Screw />
                   {c.label}
-                  <span className="num rounded-sm bg-[#3a2412]/15 px-1 text-[11px]">{c.list.length}</span>
+                  <span className="num text-[11px] opacity-70">{c.list.length}</span>
                   <Screw />
                 </span>
               </div>
 
-              {/* recessed back panel */}
-              <Bay
-                s={c.s}
-                onCols={(k) => setPerRow((p) => (p[c.s] === k ? p : { ...p, [c.s]: k }))}
-                highlight={over === c.s}
-                dnd={dnd}
+              {/* door: wooden frame with a glass pane over the bay */}
+              <div
+                className={`relative rounded-[3px] p-[9px] transition ${over === c.s ? "ring-2 ring-[#f4dc9c]" : ""}`}
+                style={{ ...wood("v", "#8e5730", "#6e4020", 30 + ci), boxShadow: "0 0 0 1px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,225,190,.3), inset 0 -1px 0 rgba(0,0,0,.4), 0 6px 10px -4px rgba(0,0,0,.6)" }}
               >
-                {Array.from({ length: rows }, (_, r) => (
-                  <Row key={r} first={r === 0}>
-                    {c.list.slice(r * n, r * n + n).map((b) => (
-                      <button
-                        key={b.id}
-                        draggable={!!dnd}
-                        onDragStart={(e) => {
-                          e.dataTransfer.setData("text/book", b.id);
-                          e.dataTransfer.effectAllowed = "move";
-                        }}
-                        onDragEnd={() => dnd?.end()}
-                        onClick={() => onOpen(b)}
-                        title={[b.title, b.author && `by ${b.author}`, whenLabel(b)].filter(Boolean).join(" · ")}
-                        className={`relative shrink-0 transition-transform duration-200 hover:-translate-y-2 focus-visible:-translate-y-2 ${dnd ? "cursor-grab active:cursor-grabbing" : ""}`}
-                        style={{ width: BOOK_W }}
-                      >
-                        <BookCover imageId={b.imageId} coverUrl={b.coverUrl} lookup={!b.coverChecked} title={b.title} author={b.author} series={b.series} className="shadow-[4px_2px_6px_rgba(0,0,0,.65),1px_0_0_rgba(255,255,255,.08)]" />
-                      </button>
-                    ))}
-                    {r === 0 && c.list.length === 0 && <span className="self-center pb-6 text-xs italic text-[#c9a77a]/60">{dnd ? "Drop a book here" : "Empty shelf"}</span>}
-                  </Row>
-                ))}
-              </Bay>
+                <Bay s={c.s} onWidth={(w) => setInner((p) => (p[c.s] === w ? p : { ...p, [c.s]: w }))} dnd={dnd}>
+                  {Array.from({ length: rows }, (_, r) => (
+                    <Shelf key={r} first={r === 0}>
+                      {(c.rows[r] ?? []).map((b) => (
+                        <Spine key={b.id} b={b} draggable={!!dnd} onDragEnd={() => dnd?.end()} onClick={() => onOpen(b)} />
+                      ))}
+                      {r === 0 && c.list.length === 0 && <span className="mb-8 ml-1 self-end text-xs italic text-[#e6c999]/55">{dnd ? "Drop a book here" : "Empty shelf"}</span>}
+                    </Shelf>
+                  ))}
+                  <Glass />
+                </Bay>
+                {/* brass knob on the closing edge */}
+                <span
+                  className="absolute right-[2px] top-1/2 h-[11px] w-[11px] -translate-y-1/2 rounded-full"
+                  style={{ background: "radial-gradient(circle at 35% 30%, #fff4cc, #d4a64e 45%, #7c5719 100%)", boxShadow: "0 2px 3px rgba(0,0,0,.7)" }}
+                />
+              </div>
 
-              {need > ROWS_SHOWN && (
+              {c.rows.length > ROWS_VISIBLE && (
                 <button
                   onClick={() => onToggle(c.s)}
-                  className="mx-auto mt-2.5 inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold"
-                  style={{ background: "linear-gradient(180deg,#f1d58f,#b8893f)", color: "#3a2412", boxShadow: "inset 0 1px 0 rgba(255,255,255,.55), 0 1px 3px rgba(0,0,0,.6)" }}
+                  className="mx-auto mt-2 rounded-full px-3 py-0.5 text-[11px] font-semibold"
+                  style={{ background: "linear-gradient(180deg,#f4dc9c,#b8893f)", color: "#3a2412", boxShadow: "inset 0 1px 0 rgba(255,255,255,.55), 0 1px 3px rgba(0,0,0,.6)" }}
                 >
-                  {expanded[c.s] ? "Show less" : `Show all ${c.list.length}`}
+                  {expanded[c.s] ? "Fewer shelves" : `All ${c.rows.length} shelves`}
                 </button>
               )}
             </div>
@@ -263,65 +307,126 @@ function Cabinet({ cols, expanded, onToggle, over, dnd, onOpen }: { cols: Col[];
         })}
       </div>
 
-      {/* plinth and feet */}
-      <div className="relative -mx-0.5 h-3 sm:-mx-1" style={{ ...woodH(WOOD.dark, WOOD.deep), boxShadow: "inset 0 1px 0 rgba(255,220,180,.2)" }} />
-      <div className="relative mx-2 h-7 sm:h-8" style={{ ...woodH(WOOD.mid, WOOD.dark), boxShadow: "inset 0 2px 0 rgba(255,225,185,.2), inset 0 -4px 6px rgba(0,0,0,.45)" }}>
-        <span className="absolute left-1/2 top-1/2 h-2 w-14 -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ background: "linear-gradient(180deg,#f1d58f,#9c7329)", boxShadow: "0 1px 2px rgba(0,0,0,.7)" }} />
+      {/* base: moulding, plinth with a drawer pull, bun feet, floor shadow */}
+      <div className="relative -mx-1 h-2.5 sm:-mx-1.5" style={{ ...wood("h", W.mid, W.dark, 41), boxShadow: "inset 0 1px 0 rgba(255,220,180,.25), 0 2px 3px rgba(0,0,0,.5)" }} />
+      <div className="relative mx-1.5 h-8" style={{ ...wood("h", W.light, W.dark, 42), boxShadow: "inset 0 2px 0 rgba(255,225,185,.22), inset 0 -5px 8px rgba(0,0,0,.5)" }}>
+        <span className="absolute left-1/2 top-1/2 h-2 w-16 -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ background: "linear-gradient(180deg,#f4dc9c,#9a7028)", boxShadow: "0 2px 3px rgba(0,0,0,.7)" }} />
       </div>
-      <div className="flex justify-between px-4">
-        <span className="h-3 w-9 rounded-b-md" style={{ ...woodH(WOOD.dark, WOOD.deep), boxShadow: "0 4px 6px rgba(0,0,0,.6)" }} />
-        <span className="h-3 w-9 rounded-b-md" style={{ ...woodH(WOOD.dark, WOOD.deep), boxShadow: "0 4px 6px rgba(0,0,0,.6)" }} />
+      <div className="flex justify-between px-5">
+        {[0, 1].map((i) => (
+          <span key={i} className="h-3.5 w-10 rounded-b-[10px]" style={{ ...wood("h", W.dark, W.deep, 50 + i), boxShadow: "0 5px 6px rgba(0,0,0,.6)" }} />
+        ))}
       </div>
-      <div className="mx-6 h-3 rounded-[50%] bg-black/40 blur-md" aria-hidden />
+      <div className="mx-8 -mt-1 h-4 rounded-[50%] bg-black/50 blur-md" aria-hidden />
     </div>
   );
 }
 
 function Screw() {
-  return <span className="h-[7px] w-[7px] rounded-full" style={{ background: "radial-gradient(circle at 35% 35%, #fff3c9, #8a6326 70%)", boxShadow: "inset 0 0 0 .5px rgba(0,0,0,.4)" }} />;
+  return <span className="h-[6px] w-[6px] rounded-full" style={{ background: "radial-gradient(circle at 35% 35%, #fff3c9, #8a6326 70%)", boxShadow: "inset 0 0 0 .5px rgba(0,0,0,.4)" }} />;
 }
 
-/** Recessed back of one compartment: dark vertical boards in shadow, measures how many books fit on a shelf */
-function Bay({ s, onCols, highlight, dnd, children }: { s: BookStatus; onCols: (n: number) => void; highlight: boolean; dnd: Dnd; children: ReactNode }) {
+/** Inside of the cabinet: dark back boards, warm light from the top, measures its width for packing */
+function Bay({ s, onWidth, dnd, children }: { s: BookStatus; onWidth: (w: number) => void; dnd: Dnd; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  const cb = useRef(onWidth);
+  cb.current = onWidth;
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const measure = () => onCols(Math.max(1, Math.floor((el.clientWidth - PAD * 2 + GAP) / (BOOK_W + GAP))));
+    const measure = () => cb.current(Math.round(el.clientWidth));
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [onCols]);
-  const style: CSSProperties = {
-    backgroundImage: `${grain("v", 0.8, 7)}, repeating-linear-gradient(90deg, transparent 0 46px, rgba(0,0,0,.45) 46px 47px, rgba(255,210,160,.05) 47px 48px), linear-gradient(180deg, #2c190c, #1f1108)`,
-    boxShadow: "inset 0 10px 16px rgba(0,0,0,.75), inset 8px 0 12px rgba(0,0,0,.55), inset -8px 0 12px rgba(0,0,0,.55), inset 0 0 0 1px rgba(0,0,0,.6)",
-  };
+  }, []);
   return (
     <div
       ref={ref}
       onDragOver={dnd ? (e) => (e.preventDefault(), dnd.over(s)) : undefined}
       onDragLeave={dnd ? () => dnd.leave(s) : undefined}
       onDrop={dnd ? (e) => (e.preventDefault(), dnd.drop(s, e.dataTransfer.getData("text/book"))) : undefined}
-      className={`flex flex-col rounded-[2px] transition ${highlight ? "outline outline-2 outline-offset-2 outline-[#f1d58f]" : ""}`}
-      style={style}
+      className="relative overflow-hidden"
+      style={{
+        backgroundImage: `radial-gradient(120% 60px at 50% 0, rgba(255,196,120,.22), transparent 70%), ${tex("v", 7, true, 0.9)}, repeating-linear-gradient(90deg, transparent 0 54px, rgba(0,0,0,.5) 54px 55px, rgba(255,210,160,.05) 55px 56px), linear-gradient(180deg, #3a2213, #24140a)`,
+        boxShadow: "inset 0 0 0 1px rgba(0,0,0,.7), inset 0 12px 18px rgba(0,0,0,.6), inset 10px 0 14px rgba(0,0,0,.55), inset -10px 0 14px rgba(0,0,0,.55)",
+      }}
     >
       {children}
     </div>
   );
 }
 
-/** One shelf: books standing on a plank with a lit top face, a grained front edge, and a shadow on the board below */
-function Row({ first, children }: { first: boolean; children: ReactNode }) {
+/** Glass pane: tint, two soft diagonal reflections and a bright bevel; clicks pass through to the books */
+function Glass() {
+  return (
+    <span
+      aria-hidden
+      className="pointer-events-none absolute inset-0"
+      style={{
+        background:
+          "linear-gradient(112deg, rgba(255,255,255,.16) 0%, rgba(255,255,255,.05) 18%, transparent 19%, transparent 46%, rgba(255,255,255,.07) 47%, rgba(255,255,255,.02) 58%, transparent 59%), linear-gradient(180deg, rgba(190,220,235,.07), rgba(190,220,235,.02))",
+        boxShadow: "inset 0 0 0 1px rgba(255,255,255,.14), inset 1px 1px 0 2px rgba(255,255,255,.04)",
+      }}
+    />
+  );
+}
+
+/** One shelf: spines standing on a plank with a lit top face and a grained front edge */
+function Shelf({ first, children }: { first: boolean; children: ReactNode }) {
   return (
     <div className="relative">
-      {!first && <span className="pointer-events-none absolute inset-x-0 top-0 h-5 bg-gradient-to-b from-black/60 to-transparent" aria-hidden />}
-      <div className="relative flex items-end" style={{ height: ROW - PLANK, gap: GAP, padding: `0 ${PAD}px` }}>
+      {!first && <span className="pointer-events-none absolute inset-x-0 top-0 h-6 bg-gradient-to-b from-black/65 to-transparent" aria-hidden />}
+      <div className="relative flex items-end" style={{ height: ROW_H, gap: GAP, padding: `0 ${INSET}px` }}>
         {children}
       </div>
-      {/* plank: top face then front edge */}
-      <div className="relative h-[4px]" style={{ background: "linear-gradient(180deg,#6a4123,#8f5c33)" }} />
-      <div className="relative" style={{ height: PLANK - 4, ...woodH("#a8703f", "#7a4a27"), boxShadow: "inset 0 1px 0 rgba(255,230,190,.45), 0 3px 4px rgba(0,0,0,.55)" }} />
+      <div className="relative h-[5px]" style={{ background: "linear-gradient(180deg,#5d371c,#93603a)" }} />
+      <div className="relative h-[11px]" style={{ ...wood("h", "#ad7443", "#7a4a27", 60), boxShadow: "inset 0 1px 0 rgba(255,232,195,.5), 0 4px 5px rgba(0,0,0,.6)" }} />
     </div>
+  );
+}
+
+/** A book standing up: cloth spine with title, series number and gilt bands; tap to see the cover */
+function Spine({ b, draggable, onClick, onDragEnd }: { b: Book; draggable: boolean; onClick: () => void; onDragEnd: () => void }) {
+  const { cloth, height, width } = spineOf(b);
+  const [bg, fg, band] = cloth;
+  const no = seriesNo(b);
+  return (
+    <button
+      draggable={draggable}
+      onDragStart={(e) => {
+        e.dataTransfer.setData("text/book", b.id);
+        e.dataTransfer.effectAllowed = "move";
+      }}
+      onDragEnd={onDragEnd}
+      onClick={onClick}
+      title={[b.title, b.author && `by ${b.author}`, whenLabel(b)].filter(Boolean).join(" · ")}
+      aria-label={b.title}
+      className={`group relative shrink-0 rounded-[2px] transition-transform duration-200 hover:-translate-y-2 focus-visible:-translate-y-2 focus-visible:outline-none ${draggable ? "cursor-grab active:cursor-grabbing" : ""}`}
+      style={{
+        width,
+        height,
+        background: `linear-gradient(90deg, rgba(0,0,0,.45) 0, rgba(0,0,0,.08) 18%, rgba(255,255,255,.16) 42%, rgba(255,255,255,.04) 58%, rgba(0,0,0,.18) 82%, rgba(0,0,0,.5) 100%), ${bg}`,
+        boxShadow: "1px 0 0 rgba(0,0,0,.5), -1px 0 0 rgba(0,0,0,.3), 0 -1px 0 rgba(255,255,255,.12) inset",
+      }}
+    >
+      {/* gilt bands */}
+      <span className="absolute inset-x-[3px] top-[7px] h-[2px] opacity-80" style={{ background: band }} />
+      <span className="absolute inset-x-[3px] top-[11px] h-px opacity-60" style={{ background: band }} />
+      <span className="absolute inset-x-[3px] bottom-[18px] h-px opacity-60" style={{ background: band }} />
+      {/* title, reading top to bottom */}
+      <span className="absolute inset-x-[3px] top-[16px] flex justify-center overflow-hidden" style={{ height: height - 40 }}>
+        <span
+          className="font-display text-[9.5px] font-bold uppercase leading-[1.05] tracking-[0.03em]"
+          style={{ writingMode: "vertical-rl", color: fg, maxWidth: width - 6, maxHeight: height - 40, overflow: "hidden", textShadow: "0 1px 0 rgba(0,0,0,.25)" }}
+        >
+          {spineTitle(b)}
+        </span>
+      </span>
+      {/* series number at the foot */}
+      <span className="num absolute inset-x-0 bottom-[4px] text-center text-[9px] font-bold leading-none" style={{ color: band }}>
+        {no ?? "•"}
+      </span>
+    </button>
   );
 }
