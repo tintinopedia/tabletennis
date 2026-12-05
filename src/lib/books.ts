@@ -20,7 +20,8 @@ export type Book = {
   coverUrl?: string; // front cover found online (Open Library) or pasted link
   coverChecked?: boolean; // looked online and found nothing
   pages?: number; // page count (from Open Library, or typed in Studio): sets the spine's thickness
-  pagesChecked?: boolean; // looked online and found no page count
+  pagesChecked?: boolean;
+  order?: number; // position on the In Pipeline shelf, set by dragging on Home // looked online and found no page count
   hidden?: boolean; // kept in Studio but not shown on the Home shelf
   readOn?: string; // "YYYY-MM": month it was read (Read) or started (Currently Reading)
   createdAt: number;
@@ -46,7 +47,8 @@ export const dateLabel = (s: BookStatus) => (s === "read" ? "Read in" : "Reading
 
 /** Shelf order: Read and Reading newest first; In Pipeline in the order added (keeps sets in sequence) */
 export function shelfOrder(list: Book[], s: BookStatus) {
-  return s === "pipeline" ? [...list].sort((a, b) => a.createdAt - b.createdAt) : [...list].sort((a, b) => (b.readOn ?? "").localeCompare(a.readOn ?? "") || (b.updatedAt ?? b.createdAt) - (a.updatedAt ?? a.createdAt));
+  const pos = (b: Book) => (b.order ?? 1e7) * 1e13 + b.createdAt; // ordered books first, new ones at the end in the order added
+  return s === "pipeline" ? [...list].sort((a, b) => pos(a) - pos(b)) : [...list].sort((a, b) => (b.readOn ?? "").localeCompare(a.readOn ?? "") || (b.updatedAt ?? b.createdAt) - (a.updatedAt ?? a.createdAt));
 }
 
 /** Change a book's shelf (and its month, for Read / Currently Reading) */
@@ -83,4 +85,29 @@ export function useCoverBackfill(books: Book[] | null, enabled: boolean) {
       stop = true;
     };
   }, [books, enabled]);
+}
+
+/** Put a book on the In Pipeline shelf before/after another one (or at the end) and renumber the shelf */
+export async function reorderPipeline(pipeline: Book[], book: Book, targetId: string | null, after: boolean) {
+  if (book.id === targetId) return;
+  const rest = pipeline.filter((x) => x.id !== book.id);
+  let i = targetId ? rest.findIndex((x) => x.id === targetId) : rest.length;
+  if (i < 0) i = rest.length;
+  else if (targetId && after) i++;
+  rest.splice(i, 0, book);
+  const writes: Promise<void>[] = [];
+  rest.forEach((x, k) => {
+    const order = (k + 1) * 10;
+    const moving = x.id === book.id && book.status !== "pipeline";
+    if (x.order === order && !moving) return;
+    const { id, ...data } = x;
+    const next: Record<string, unknown> = { ...data, order };
+    if (moving) {
+      next.status = "pipeline";
+      next.updatedAt = Date.now();
+      delete next.readOn;
+    }
+    writes.push(put("books", id, next));
+  });
+  await Promise.all(writes);
 }

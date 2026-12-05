@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { BookCover } from "./BookCover";
 import { useAuth } from "@/components/AuthProvider";
 import { saveError } from "@/lib/store";
-import { BOOK_STATUSES, dateLabel, moveBook, needsDate, shelfOrder, thisMonth, useBooks, useCoverBackfill, whenLabel, type Book, type BookStatus } from "@/lib/books";
+import { BOOK_STATUSES, dateLabel, moveBook, needsDate, reorderPipeline, shelfOrder, thisMonth, useBooks, useCoverBackfill, whenLabel, type Book, type BookStatus } from "@/lib/books";
 
 const ORDER: BookStatus[] = ["read", "reading", "pipeline"];
 const label = (s: BookStatus) => BOOK_STATUSES.find(([k]) => k === s)![1];
@@ -50,10 +50,23 @@ export function Library() {
     setTarget(to);
     setMonth(to === b.status && b.readOn ? b.readOn : thisMonth());
   };
+  const reorder = async (id: string, targetId: string | null, after: boolean) => {
+    setOver(null);
+    const b = books.find((x) => x.id === id);
+    if (!b) return;
+    try {
+      await reorderPipeline(by("pipeline"), b, targetId, after);
+    } catch (e) {
+      show(b);
+      setErr(saveError(e));
+    }
+  };
   const drop = (s: BookStatus, id: string) => {
     setOver(null);
     const b = books.find((x) => x.id === id);
-    if (!b || b.status === s) return;
+    if (!b) return;
+    if (s === "pipeline") return reorder(id, null, false); // dropped on empty shelf space: to the end
+    if (b.status === s) return;
     if (needsDate(s)) show(b, s);
     else commit(b, s);
   };
@@ -69,7 +82,7 @@ export function Library() {
         </div>
         <p className="num text-sm text-muted">
           {by("read").length} read · {by("reading").length} reading · {by("pipeline").length} next
-          {user && <span className="ml-2 hidden text-xs md:inline">· drag a book to move it</span>}
+          {user && <span className="ml-2 hidden text-xs md:inline">· drag to move a book or reorder In Pipeline</span>}
         </p>
       </div>
 
@@ -84,6 +97,7 @@ export function Library() {
                 over: (s) => setOver(s),
                 leave: (s) => setOver((o) => (o === s ? null : o)),
                 drop: (s, id) => drop(s, id),
+                reorder: (id, targetId, after) => reorder(id, targetId, after),
                 end: () => setOver(null),
               }
             : null
@@ -243,10 +257,12 @@ function pack(list: Book[], inner: number, pages: Record<string, number>) {
 }
 
 type Col = { s: BookStatus; label: string; list: Book[] };
-type Dnd = { over: (s: BookStatus) => void; leave: (s: BookStatus) => void; drop: (s: BookStatus, id: string) => void; end: () => void } | null;
+type Dnd = { over: (s: BookStatus) => void; leave: (s: BookStatus) => void; drop: (s: BookStatus, id: string) => void; reorder: (id: string, targetId: string | null, after: boolean) => void; end: () => void } | null;
+type Mark = { id: string; after: boolean } | null;
 
 function Cabinet({ cols, expanded, onToggle, over, dnd, onOpen }: { cols: Col[]; expanded: Record<string, boolean>; onToggle: (s: BookStatus) => void; over: BookStatus | null; dnd: Dnd; onOpen: (b: Book) => void }) {
   const [inner, setInner] = useState<Record<string, number>>({});
+  const [mark, setMark] = useState<Mark>(null); // where a dragged book would land on the In Pipeline shelf
   const [wide, setWide] = useState(false);
   useEffect(() => {
     const mq = window.matchMedia("(min-width: 768px)");
@@ -303,7 +319,23 @@ function Cabinet({ cols, expanded, onToggle, over, dnd, onOpen }: { cols: Col[];
                   {Array.from({ length: rows }, (_, r) => (
                     <Shelf key={r} first={r === 0}>
                       {(c.rows[r] ?? []).map((b) => (
-                        <Spine key={b.id} b={b} pages={pages[b.id]} draggable={!!dnd} onDragEnd={() => dnd?.end()} onClick={() => onOpen(b)} />
+                        <Spine
+                          key={b.id}
+                          b={b}
+                          pages={pages[b.id]}
+                          draggable={!!dnd}
+                          onDragEnd={() => (setMark(null), dnd?.end())}
+                          onClick={() => onOpen(b)}
+                          mark={mark?.id === b.id ? (mark.after ? "after" : "before") : null}
+                          sortable={
+                            dnd && c.s === "pipeline"
+                              ? {
+                                  over: (after) => setMark((m) => (m?.id === b.id && m.after === after ? m : { id: b.id, after })),
+                                  drop: (id, after) => (setMark(null), dnd.reorder(id, b.id, after)),
+                                }
+                              : null
+                          }
+                        />
                       ))}
                       {r === 0 && c.list.length === 0 && <span className="mb-8 ml-1 self-end text-xs italic text-[#e6c999]/55">{dnd ? "Drop a book here" : "Empty shelf"}</span>}
                     </Shelf>
@@ -411,7 +443,23 @@ function Shelf({ first, children }: { first: boolean; children: ReactNode }) {
 }
 
 /** A book standing up: cloth spine with title, series number and gilt bands; tap to see the cover */
-function Spine({ b, pages, draggable, onClick, onDragEnd }: { b: Book; pages?: number; draggable: boolean; onClick: () => void; onDragEnd: () => void }) {
+function Spine({
+  b,
+  pages,
+  draggable,
+  onClick,
+  onDragEnd,
+  sortable,
+  mark,
+}: {
+  b: Book;
+  pages?: number;
+  draggable: boolean;
+  onClick: () => void;
+  onDragEnd: () => void;
+  sortable: { over: (after: boolean) => void; drop: (id: string, after: boolean) => void } | null;
+  mark: "before" | "after" | null;
+}) {
   const { cloth, height, width } = spineOf(b, pages);
   const thin = width < 20;
   const [bg, fg, band] = cloth;
@@ -424,6 +472,26 @@ function Spine({ b, pages, draggable, onClick, onDragEnd }: { b: Book; pages?: n
         e.dataTransfer.effectAllowed = "move";
       }}
       onDragEnd={onDragEnd}
+      onDragOver={
+        sortable
+          ? (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              const r = e.currentTarget.getBoundingClientRect();
+              sortable.over(e.clientX > r.left + r.width / 2);
+            }
+          : undefined
+      }
+      onDrop={
+        sortable
+          ? (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              const r = e.currentTarget.getBoundingClientRect();
+              sortable.drop(e.dataTransfer.getData("text/book"), e.clientX > r.left + r.width / 2);
+            }
+          : undefined
+      }
       onClick={onClick}
       title={[b.title, b.author && `by ${b.author}`, (b.pages ?? pages) && `${b.pages ?? pages} pages`, whenLabel(b)].filter(Boolean).join(" · ")}
       aria-label={b.title}
@@ -435,6 +503,13 @@ function Spine({ b, pages, draggable, onClick, onDragEnd }: { b: Book; pages?: n
         boxShadow: "1px 0 0 rgba(0,0,0,.5), -1px 0 0 rgba(0,0,0,.3), 0 -1px 0 rgba(255,255,255,.12) inset",
       }}
     >
+      {mark && (
+        <span
+          aria-hidden
+          className={`pointer-events-none absolute -bottom-1 -top-3 z-10 w-[3px] rounded-full ${mark === "before" ? "-left-[3px]" : "-right-[3px]"}`}
+          style={{ background: "#f4dc9c", boxShadow: "0 0 8px 2px rgba(244,220,156,.7)" }}
+        />
+      )}
       {/* gilt bands */}
       <span className="absolute inset-x-[3px] top-[7px] h-[2px] opacity-80" style={{ background: band }} />
       <span className="absolute inset-x-[3px] top-[11px] h-px opacity-60" style={{ background: band }} />
