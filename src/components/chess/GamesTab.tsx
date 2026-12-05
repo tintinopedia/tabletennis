@@ -4,7 +4,7 @@ import { put, saveError, subscribe } from "@/lib/store";
 import { fmtDate } from "@/lib/analytics";
 import type { ChessComSummary, ChessGame, GameResult } from "@/lib/chess";
 
-type Row = { key: string; source: "Chess.com" | "Manual" | "Chess-results"; date: string; t: number; opponent: string; oppRating?: number | null; color: string; result: GameResult; meta: string; link?: string; notes: string; manual?: ChessGame; noteId?: string };
+type Row = { key: string; source: "Chess.com" | "Manual" | "Chess-results" | "CircleChess"; date: string; t: number; opponent: string; oppRating?: number | null; color: string; result: GameResult; meta: string; link?: string; notes: string; manual?: ChessGame; noteId?: string };
 type GameNote = { id: string; url: string; notes: string; updatedAt: number };
 
 /** Chess.com links look like https://www.chess.com/game/live/123: the note's doc id is "live-123" */
@@ -27,7 +27,7 @@ export function GamesTab({ games, cc, canEdit, onDone }: { games: ChessGame[]; c
     const byId = new Map(notes.map((n) => [n.id, n.notes]));
     const manual: Row[] = games.map((g) => ({
       key: `m-${g.id}`,
-      source: g.source === "chess-results" ? "Chess-results" : "Manual",
+      source: g.source === "chess-results" ? "Chess-results" : g.source === "circlechess" ? "CircleChess" : "Manual",
       date: g.date,
       t: new Date(g.date + "T12:00:00").getTime(),
       opponent: g.opponent,
@@ -70,10 +70,10 @@ export function GamesTab({ games, cc, canEdit, onDone }: { games: ChessGame[]; c
       <div className="flex flex-wrap items-end gap-3">
         <div className="flex-1">
           <h2 className="font-display text-2xl font-bold uppercase">Games</h2>
-          <p className="text-sm text-muted">Chess.com games, tournament games from chess-results and games added by hand, newest first.{cc.loading ? " Loading Chess.com…" : cc.error ? " Chess.com is not answering right now." : ""}</p>
+          <p className="text-sm text-muted">Chess.com games, tournament games from chess-results, CircleChess games and games added by hand, newest first.{cc.loading ? " Loading Chess.com…" : cc.error ? " Chess.com is not answering right now." : ""}</p>
         </div>
-        <div className="flex gap-1">
-          {(["all", "Chess.com", "Chess-results", "Manual"] as const).map((k) => (
+        <div className="flex flex-wrap gap-1">
+          {(["all", "Chess.com", "Chess-results", "CircleChess", "Manual"] as const).map((k) => (
             <button key={k} onClick={() => setSrc(k)} className={`rounded-full border px-3 py-1 text-xs font-medium ${src === k ? "border-ink bg-ink text-paper" : "border-line-2 text-ink-2 hover:text-ink"}`}>
               {k === "all" ? "All" : k === "Manual" ? "Added by hand" : k}
             </button>
@@ -99,7 +99,7 @@ export function GamesTab({ games, cc, canEdit, onDone }: { games: ChessGame[]; c
               <span className="min-w-0 flex-1">
                 <span className="font-semibold">vs {g.opponent}</span>
                 {g.oppRating ? <span className="text-muted"> ({g.oppRating})</span> : null}
-                <span className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${g.source === "Chess.com" ? "bg-[#0b8043]/25 text-[#a7e3bf]" : g.source === "Chess-results" ? "bg-table/20 text-[#8fbcf3]" : "bg-card-3 text-ink-2"}`}>{g.source === "Manual" ? "By hand" : g.source}</span>
+                <span className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${g.source === "Chess.com" ? "bg-[#0b8043]/25 text-[#a7e3bf]" : g.source === "Chess-results" ? "bg-table/20 text-[#8fbcf3]" : g.source === "CircleChess" ? "bg-[#7c3aed]/25 text-[#c4b5fd]" : "bg-card-3 text-ink-2"}`}>{g.source === "Manual" ? "By hand" : g.source}</span>
                 <span className="block truncate text-xs text-muted">{[g.color, g.meta].filter(Boolean).join(" · ")}</span>
               </span>
               <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${g.result === "Win" ? "bg-good-soft text-good" : g.result === "Loss" ? "bg-bad-soft text-bad" : "bg-card-3 text-ink-2"}`}>{g.result}</span>

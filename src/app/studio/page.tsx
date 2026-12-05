@@ -14,6 +14,7 @@ import { GameStats } from "@/components/studio/GameStats";
 import { SponsorsManager } from "@/components/studio/SponsorsManager";
 import { AchievementsEditor } from "@/components/studio/AchievementsEditor";
 import { ChessResultsImport } from "@/components/studio/chess/ChessResultsImport";
+import { PgnImport } from "@/components/studio/chess/PgnImport";
 import { MiscManager } from "@/components/studio/MiscManager";
 import { BooksManager } from "@/components/studio/BooksManager";
 import { ChessSessions } from "@/components/studio/chess/ChessSessions";
@@ -136,6 +137,7 @@ function Studio() {
               {tab === "classes" && <ChessClasses />}
               {tab === "games" && (
                 <div className="space-y-6">
+                  <PgnImport />
                   <ChessResultsImport />
                   <ChessGames />
                 </div>
