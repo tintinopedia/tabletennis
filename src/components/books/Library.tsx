@@ -192,6 +192,14 @@ const CLOTH: [string, string, string][] = [
   ["#8a4a1e", "#f6e7c9", "#e1c07a"],
   ["#3c4a1f", "#f0e8cf", "#cfae5f"],
 ];
+// fixed colours for the sets on the shelf, so no two sets look alike
+const SET_CLOTH: Record<string, [string, string, string]> = {
+  "Hardy Boys Casefiles": CLOTH[1],
+  "Secret Seven": CLOTH[2],
+  "Famous Five": CLOTH[4],
+  "The Adventures of Tintin": CLOTH[7],
+  "Harry Potter": CLOTH[5],
+};
 const seriesName = (b: Book) => (b.series ? b.series.replace(/\s*#\d+\s*$/, "") : "");
 const seriesNo = (b: Book) => b.series?.match(/#(\d+)\s*$/)?.[1];
 /** Spine thickness from the page count: a 62-page Tintin album is slim, a 600-page Harry Potter is fat */
@@ -202,7 +210,7 @@ function spineOf(b: Book, pages?: number | null) {
   const t = hash(b.title);
   const p = b.pages ?? pages;
   return {
-    cloth: CLOTH[h % CLOTH.length],
+    cloth: SET_CLOTH[seriesName(b)] ?? CLOTH[h % CLOTH.length],
     height: 98 + (h % 20) - (seriesName(b) ? 0 : t % 8), // a set shares its height
     width: p ? thickness(p) : seriesName(b) ? 22 + (h % 3) + (t % 3) : 20 + (t % 10),
   };
@@ -240,20 +248,42 @@ const GAP = 2;
 const INSET = 12; // inside the door frame
 const ROWS_VISIBLE = 5;
 
-/** Pack spines left to right; a new shelf starts when the next one won't fit */
+const SET_GAP = 10; // extra space between two sets on the same shelf
+
+/** Pack spines left to right, keeping each set (series) together: a set that won't fit in the
+ *  space left on a shelf starts on the next one; only a set longer than a whole shelf wraps. */
 function pack(list: Book[], inner: number, pages: Record<string, number>) {
-  const rows: Book[][] = [[]];
-  let w = 0;
+  // consecutive runs of the same series (a book with no series is a run of one)
+  const runs: Book[][] = [];
   for (const b of list) {
-    const bw = spineOf(b, pages[b.id]).width + GAP;
-    if (w + bw > inner && rows[rows.length - 1].length) {
+    const last = runs[runs.length - 1];
+    if (last && seriesName(b) && seriesName(last[0]) === seriesName(b)) last.push(b);
+    else runs.push([b]);
+  }
+  const bw = (b: Book) => spineOf(b, pages[b.id]).width + GAP;
+  const rows: Book[][] = [[]];
+  const starts = new Set<string>(); // books that begin a new set mid-shelf (get SET_GAP before them)
+  let w = 0;
+  for (const run of runs) {
+    const runW = run.reduce((n, b) => n + bw(b), 0);
+    const gap = w > 0 ? SET_GAP : 0;
+    if (w > 0 && w + gap + runW > inner && runW <= inner) {
       rows.push([]);
       w = 0;
+    } else if (w > 0) {
+      starts.add(run[0].id);
+      w += gap;
     }
-    rows[rows.length - 1].push(b);
-    w += bw;
+    for (const b of run) {
+      if (w + bw(b) > inner && rows[rows.length - 1].length) {
+        rows.push([]);
+        w = 0;
+      }
+      rows[rows.length - 1].push(b);
+      w += bw(b);
+    }
   }
-  return rows;
+  return { rows, starts };
 }
 
 type Col = { s: BookStatus; label: string; list: Book[] };
@@ -273,8 +303,8 @@ function Cabinet({ cols, expanded, onToggle, over, dnd, onOpen }: { cols: Col[];
   }, []);
   const pages = usePages(cols.flatMap((c) => c.list));
   const packed = cols.map((c) => {
-    const rows = pack(c.list, Math.max(60, (inner[c.s] ?? 300) - INSET * 2), pages);
-    return { ...c, rows, shown: expanded[c.s] ? rows.length : Math.min(rows.length, ROWS_VISIBLE) };
+    const { rows, starts } = pack(c.list, Math.max(60, (inner[c.s] ?? 300) - INSET * 2), pages);
+    return { ...c, rows, starts, shown: expanded[c.s] ? rows.length : Math.min(rows.length, ROWS_VISIBLE) };
   });
   const level = wide ? Math.max(...packed.map((c) => c.shown)) : 0;
 
@@ -318,9 +348,10 @@ function Cabinet({ cols, expanded, onToggle, over, dnd, onOpen }: { cols: Col[];
                 <Bay s={c.s} onWidth={(w) => setInner((p) => (p[c.s] === w ? p : { ...p, [c.s]: w }))} dnd={dnd}>
                   {Array.from({ length: rows }, (_, r) => (
                     <Shelf key={r} first={r === 0}>
-                      {(c.rows[r] ?? []).map((b) => (
+                      {(c.rows[r] ?? []).map((b, i) => (
                         <Spine
                           key={b.id}
+                          gapBefore={i > 0 && c.starts.has(b.id)}
                           b={b}
                           pages={pages[b.id]}
                           draggable={!!dnd}
@@ -451,7 +482,9 @@ function Spine({
   onDragEnd,
   sortable,
   mark,
+  gapBefore,
 }: {
+  gapBefore?: boolean;
   b: Book;
   pages?: number;
   draggable: boolean;
@@ -499,6 +532,7 @@ function Spine({
       style={{
         width,
         height,
+        marginLeft: gapBefore ? SET_GAP : undefined,
         background: `linear-gradient(90deg, rgba(0,0,0,.45) 0, rgba(0,0,0,.08) 18%, rgba(255,255,255,.16) 42%, rgba(255,255,255,.04) 58%, rgba(0,0,0,.18) 82%, rgba(0,0,0,.5) 100%), ${bg}`,
         boxShadow: "1px 0 0 rgba(0,0,0,.5), -1px 0 0 rgba(0,0,0,.3), 0 -1px 0 rgba(255,255,255,.12) inset",
       }}

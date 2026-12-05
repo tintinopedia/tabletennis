@@ -47,8 +47,9 @@ export const dateLabel = (s: BookStatus) => (s === "read" ? "Read in" : "Reading
 
 /** Shelf order: Read and Reading newest first; In Pipeline in the order added (keeps sets in sequence) */
 export function shelfOrder(list: Book[], s: BookStatus) {
-  const pos = (b: Book) => (b.order ?? 1e7) * 1e13 + b.createdAt; // ordered books first, new ones at the end in the order added
-  return s === "pipeline" ? [...list].sort((a, b) => pos(a) - pos(b)) : [...list].sort((a, b) => (b.readOn ?? "").localeCompare(a.readOn ?? "") || (b.updatedAt ?? b.createdAt) - (a.updatedAt ?? a.createdAt));
+  // dragged order first; books never dragged go at the end, in the order they were added
+  const byPos = (a: Book, b: Book) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.createdAt - b.createdAt;
+  return s === "pipeline" ? [...list].sort((a, b) => (a.order === undefined && b.order === undefined ? a.createdAt - b.createdAt : byPos(a, b))) : [...list].sort((a, b) => (b.readOn ?? "").localeCompare(a.readOn ?? "") || (b.updatedAt ?? b.createdAt) - (a.updatedAt ?? a.createdAt));
 }
 
 /** Change a book's shelf (and its month, for Read / Currently Reading) */
