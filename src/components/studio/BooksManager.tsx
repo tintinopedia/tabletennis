@@ -6,7 +6,7 @@ import { newId, put, remove, saveError } from "@/lib/store";
 import { compressImage } from "@/lib/image";
 import { BOOK_STATUSES, dateLabel, moveBook, needsDate, shelfOrder, thisMonth, useBooks, useCoverBackfill, whenLabel, type Book, type BookStatus } from "@/lib/books";
 import { BOOK_SETS, presetBooks } from "@/lib/bookSets";
-import { findCover } from "@/lib/covers";
+import { lookupBook } from "@/lib/covers";
 
 type Draft = Book & { isNew: boolean; newImage?: string | null };
 
@@ -74,6 +74,8 @@ export function BooksManager() {
       else if (books.find((x) => x.id === draft.id)?.coverUrl || draft.coverChecked) doc.coverChecked = true; // cleared on purpose: don't look one up again
       if (needsDate(draft.status) && draft.readOn) doc.readOn = draft.readOn;
       if (draft.hidden) doc.hidden = true;
+      if (draft.pages) doc.pages = draft.pages;
+      else if (books.find((x) => x.id === draft.id)?.pages || draft.pagesChecked) doc.pagesChecked = true;
       if (imageId && draft.newImage !== null) doc.imageId = imageId;
       await put("books", draft.id, doc);
       const old = books.find((b) => b.id === draft.id)?.imageId;
@@ -216,16 +218,26 @@ export function BooksManager() {
                   disabled={finding || !draft.title.trim()}
                   onClick={async () => {
                     setFinding(true);
-                    const u = await findCover(draft.title.trim(), draft.author.trim());
+                    const info = await lookupBook(draft.title.trim(), draft.author.trim());
                     setFinding(false);
-                    if (u) setDraft((d) => (d ? { ...d, coverUrl: u } : d));
-                    else setErr("No cover found online. Upload a photo or paste an image link.");
+                    setDraft((d) => (d ? { ...d, coverUrl: info.cover ?? d.coverUrl, pages: d.pages || info.pages || undefined } : d));
+                    if (!info.cover) setErr("No cover found online. Upload a photo or paste an image link.");
                   }}
                 >
                   {finding ? "Finding…" : "Find online"}
                 </button>
               </div>
             </div>
+            <Field label="Pages" hint="sets the spine's thickness on the shelf">
+              <input
+                type="number"
+                min={1}
+                className="field w-full px-3 py-2"
+                placeholder="found online if left empty"
+                value={draft.pages ?? ""}
+                onChange={(e) => setDraft({ ...draft, pages: e.target.value ? Math.max(1, Math.round(Number(e.target.value))) : undefined })}
+              />
+            </Field>
             {needsDate(draft.status) && (
               <Field label={dateLabel(draft.status)} hint="month and year">
                 <input type="month" className="field w-full px-3 py-2" max={thisMonth()} value={draft.readOn ?? ""} onChange={(e) => setDraft({ ...draft, readOn: e.target.value })} />
@@ -265,7 +277,7 @@ export function BooksManager() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-semibold">{b.title}</p>
                       <p className="truncate text-xs text-ink-2">
-                        {[b.series, b.author, whenLabel(b)].filter(Boolean).join(" · ")}
+                        {[b.series, b.author, b.pages && `${b.pages} pages`, whenLabel(b)].filter(Boolean).join(" · ")}
                         {needsDate(b.status) && !b.readOn && <span className="text-warn"> · month missing</span>}
                         {b.link && (
                           <>

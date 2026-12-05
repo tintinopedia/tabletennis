@@ -100,7 +100,7 @@ export function Library() {
               {open.series && <p className="text-xs text-muted">{open.series}</p>}
               <h3 className="font-display text-2xl font-bold uppercase leading-tight">{open.title}</h3>
               {open.author && <p className="mt-1 text-sm text-ink-2">by {open.author}</p>}
-              {whenLabel(open) && <p className="mt-1 text-sm text-ink-2">{whenLabel(open)}</p>}
+              {(whenLabel(open) || open.pages) && <p className="mt-1 text-sm text-ink-2">{[open.pages && `${open.pages} pages`, whenLabel(open)].filter(Boolean).join(" · ")}</p>}
 
               {user && (
                 <div className="mt-4">
@@ -180,15 +180,38 @@ const CLOTH: [string, string, string][] = [
 ];
 const seriesName = (b: Book) => (b.series ? b.series.replace(/\s*#\d+\s*$/, "") : "");
 const seriesNo = (b: Book) => b.series?.match(/#(\d+)\s*$/)?.[1];
-function spineOf(b: Book) {
+/** Spine thickness from the page count: a 62-page Tintin album is slim, a 600-page Harry Potter is fat */
+export const thickness = (pages: number) => Math.round(Math.min(54, Math.max(14, 7 + pages * 0.062)));
+function spineOf(b: Book, pages?: number | null) {
   const key = seriesName(b) || b.title;
   const h = hash(key);
   const t = hash(b.title);
+  const p = b.pages ?? pages;
   return {
     cloth: CLOTH[h % CLOTH.length],
     height: 98 + (h % 20) - (seriesName(b) ? 0 : t % 8), // a set shares its height
-    width: seriesName(b) ? 26 + (h % 3) + (t % 3) : 24 + (t % 10),
+    width: p ? thickness(p) : seriesName(b) ? 22 + (h % 3) + (t % 3) : 20 + (t % 10),
   };
+}
+
+/** Page counts for books that have none saved yet (looked up once, cached in this browser) */
+function usePages(books: Book[]) {
+  const [pages, setPages] = useState<Record<string, number>>({});
+  const want = books.filter((b) => !b.pages && !b.pagesChecked).map((b) => `${b.id}\u0001${b.title}\u0001${b.author ?? ""}`).join("\u0002");
+  useEffect(() => {
+    if (!want) return;
+    let on = true;
+    import("@/lib/covers").then(({ lookupBook }) => {
+      for (const row of want.split("\u0002")) {
+        const [id, title, author] = row.split("\u0001");
+        lookupBook(title, author).then((i) => on && i.pages && setPages((p) => ({ ...p, [id]: i.pages! })));
+      }
+    });
+    return () => {
+      on = false;
+    };
+  }, [want]);
+  return pages;
 }
 /** Spine text: drop a repeated series prefix ("Harry Potter and the Goblet of Fire" -> "Goblet of Fire") */
 function spineTitle(b: Book) {
@@ -204,11 +227,11 @@ const INSET = 12; // inside the door frame
 const ROWS_VISIBLE = 5;
 
 /** Pack spines left to right; a new shelf starts when the next one won't fit */
-function pack(list: Book[], inner: number) {
+function pack(list: Book[], inner: number, pages: Record<string, number>) {
   const rows: Book[][] = [[]];
   let w = 0;
   for (const b of list) {
-    const bw = spineOf(b).width + GAP;
+    const bw = spineOf(b, pages[b.id]).width + GAP;
     if (w + bw > inner && rows[rows.length - 1].length) {
       rows.push([]);
       w = 0;
@@ -232,8 +255,9 @@ function Cabinet({ cols, expanded, onToggle, over, dnd, onOpen }: { cols: Col[];
     mq.addEventListener("change", on);
     return () => mq.removeEventListener("change", on);
   }, []);
+  const pages = usePages(cols.flatMap((c) => c.list));
   const packed = cols.map((c) => {
-    const rows = pack(c.list, Math.max(60, (inner[c.s] ?? 300) - INSET * 2));
+    const rows = pack(c.list, Math.max(60, (inner[c.s] ?? 300) - INSET * 2), pages);
     return { ...c, rows, shown: expanded[c.s] ? rows.length : Math.min(rows.length, ROWS_VISIBLE) };
   });
   const level = wide ? Math.max(...packed.map((c) => c.shown)) : 0;
@@ -279,7 +303,7 @@ function Cabinet({ cols, expanded, onToggle, over, dnd, onOpen }: { cols: Col[];
                   {Array.from({ length: rows }, (_, r) => (
                     <Shelf key={r} first={r === 0}>
                       {(c.rows[r] ?? []).map((b) => (
-                        <Spine key={b.id} b={b} draggable={!!dnd} onDragEnd={() => dnd?.end()} onClick={() => onOpen(b)} />
+                        <Spine key={b.id} b={b} pages={pages[b.id]} draggable={!!dnd} onDragEnd={() => dnd?.end()} onClick={() => onOpen(b)} />
                       ))}
                       {r === 0 && c.list.length === 0 && <span className="mb-8 ml-1 self-end text-xs italic text-[#e6c999]/55">{dnd ? "Drop a book here" : "Empty shelf"}</span>}
                     </Shelf>
@@ -387,8 +411,9 @@ function Shelf({ first, children }: { first: boolean; children: ReactNode }) {
 }
 
 /** A book standing up: cloth spine with title, series number and gilt bands; tap to see the cover */
-function Spine({ b, draggable, onClick, onDragEnd }: { b: Book; draggable: boolean; onClick: () => void; onDragEnd: () => void }) {
-  const { cloth, height, width } = spineOf(b);
+function Spine({ b, pages, draggable, onClick, onDragEnd }: { b: Book; pages?: number; draggable: boolean; onClick: () => void; onDragEnd: () => void }) {
+  const { cloth, height, width } = spineOf(b, pages);
+  const thin = width < 20;
   const [bg, fg, band] = cloth;
   const no = seriesNo(b);
   return (
@@ -400,7 +425,7 @@ function Spine({ b, draggable, onClick, onDragEnd }: { b: Book; draggable: boole
       }}
       onDragEnd={onDragEnd}
       onClick={onClick}
-      title={[b.title, b.author && `by ${b.author}`, whenLabel(b)].filter(Boolean).join(" · ")}
+      title={[b.title, b.author && `by ${b.author}`, (b.pages ?? pages) && `${b.pages ?? pages} pages`, whenLabel(b)].filter(Boolean).join(" · ")}
       aria-label={b.title}
       className={`group relative shrink-0 rounded-[2px] transition-transform duration-200 hover:-translate-y-2 focus-visible:-translate-y-2 focus-visible:outline-none ${draggable ? "cursor-grab active:cursor-grabbing" : ""}`}
       style={{
@@ -417,14 +442,14 @@ function Spine({ b, draggable, onClick, onDragEnd }: { b: Book; draggable: boole
       {/* title, reading top to bottom */}
       <span className="absolute inset-x-[3px] top-[16px] flex justify-center overflow-hidden" style={{ height: height - 40 }}>
         <span
-          className="font-display text-[9.5px] font-bold uppercase leading-[1.05] tracking-[0.03em]"
-          style={{ writingMode: "vertical-rl", color: fg, maxWidth: width - 6, maxHeight: height - 40, overflow: "hidden", textShadow: "0 1px 0 rgba(0,0,0,.25)" }}
+          className={`font-display font-bold uppercase leading-[1.05] tracking-[0.03em] ${thin ? "text-[8.5px]" : "text-[9.5px]"}`}
+          style={{ writingMode: "vertical-rl", color: fg, maxWidth: width - 6, maxHeight: height - 40, overflow: "hidden", textShadow: "0 1px 0 rgba(0,0,0,.25)", ...(width < 26 ? { whiteSpace: "nowrap", textOverflow: "ellipsis" } : {}) }}
         >
           {spineTitle(b)}
         </span>
       </span>
       {/* series number at the foot */}
-      <span className="num absolute inset-x-0 bottom-[4px] text-center text-[9px] font-bold leading-none" style={{ color: band }}>
+      <span className={`num absolute inset-x-0 bottom-[4px] text-center font-bold leading-none ${thin ? "text-[7.5px]" : "text-[9px]"}`} style={{ color: band }}>
         {no ?? "•"}
       </span>
     </button>

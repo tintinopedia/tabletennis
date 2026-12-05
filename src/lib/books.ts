@@ -19,6 +19,8 @@ export type Book = {
   imageId?: string; // front cover uploaded in Studio (images/{id}); wins over coverUrl
   coverUrl?: string; // front cover found online (Open Library) or pasted link
   coverChecked?: boolean; // looked online and found nothing
+  pages?: number; // page count (from Open Library, or typed in Studio): sets the spine's thickness
+  pagesChecked?: boolean; // looked online and found no page count
   hidden?: boolean; // kept in Studio but not shown on the Home shelf
   readOn?: string; // "YYYY-MM": month it was read (Read) or started (Currently Reading)
   createdAt: number;
@@ -56,20 +58,25 @@ export async function moveBook(b: Book, status: BookStatus, readOn?: string) {
   await put("books", id, next);
 }
 
-/** Signed in: look up and save online covers for books that have none (once per book) */
+/** Signed in: look up and save online covers and page counts for books that lack them (once per book) */
 export function useCoverBackfill(books: Book[] | null, enabled: boolean) {
   useEffect(() => {
     if (!enabled || !books) return;
     let stop = false;
     (async () => {
-      const { findCover } = await import("./covers");
+      const { lookupBook } = await import("./covers");
       for (const b of books) {
         if (stop) return;
-        if (b.imageId || b.coverUrl || b.coverChecked) continue;
-        const url = await findCover(b.title, b.author);
+        const needCover = !b.imageId && !b.coverUrl && !b.coverChecked;
+        const needPages = !b.pages && !b.pagesChecked;
+        if (!needCover && !needPages) continue;
+        const info = await lookupBook(b.title, b.author);
         if (stop) return;
         const { id, ...rest } = b;
-        await put("books", id, url ? { ...rest, coverUrl: url } : { ...rest, coverChecked: true }).catch(() => {});
+        const next: Record<string, unknown> = { ...rest };
+        if (needCover) Object.assign(next, info.cover ? { coverUrl: info.cover } : { coverChecked: true });
+        if (needPages) Object.assign(next, info.pages ? { pages: info.pages } : { pagesChecked: true });
+        await put("books", id, next).catch(() => {});
       }
     })();
     return () => {
