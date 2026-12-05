@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ConfirmButton, Field, Toast, Toggle, useToast } from "../ui";
 import { BookCover } from "../books/BookCover";
 import { newId, put, remove, saveError } from "@/lib/store";
@@ -112,14 +112,12 @@ export function BooksManager() {
       <Toast text={toast} />
       <div className="flex flex-wrap items-center gap-3">
         <p className="flex-1 text-sm text-ink-2">Books appear in the Library on Home, on the shelf for their status. Turn off &quot;On Home shelf&quot; to keep a book here only.</p>
-        {!draft && (
-          <button className="btn btn-primary" onClick={() => start()}>
-            + Add book
-          </button>
-        )}
+        <button className="btn btn-primary" onClick={() => start()}>
+          + Add book
+        </button>
       </div>
 
-      {missing.length > 0 && !draft && (
+      {missing.length > 0 && (
         <section className="card flex flex-wrap items-center gap-3 border-ball/40 p-5">
           <div className="min-w-0 flex-1">
             <p className="eyebrow">Book sets</p>
@@ -135,10 +133,27 @@ export function BooksManager() {
       {err && !draft && <p className="text-sm text-bad">{err}</p>}
 
       {draft && (
-        <section className="card grid gap-5 p-5 sm:grid-cols-[160px_1fr] sm:p-6">
+        <Drawer
+          title={draft.isNew ? "Add a book" : "Edit book"}
+          subtitle={draft.isNew ? undefined : draft.title}
+          onClose={() => !busy && setDraft(null)}
+          footer={
+            <>
+              {err && <span className="min-w-0 flex-1 text-sm text-bad">{err}</span>}
+              <span className="flex-1" />
+              <button className="btn btn-ghost" onClick={() => setDraft(null)} disabled={busy}>
+                Cancel
+              </button>
+              <button className="btn btn-primary" onClick={save} disabled={busy}>
+                {busy ? "Saving…" : "Save"}
+              </button>
+            </>
+          }
+        >
+        <section className="grid gap-5">
           <div>
             <p className="mb-2 text-sm font-semibold">Front cover</p>
-            <label className="group relative block w-[140px] cursor-pointer overflow-hidden rounded-md border border-dashed border-line-2">
+            <label className="group relative block w-[120px] cursor-pointer overflow-hidden rounded-md border border-dashed border-line-2">
               {coverSrc || (draft.imageId && draft.newImage !== null) ? (
                 <BookCover imageId={coverSrc ? undefined : draft.imageId} src={coverSrc ?? undefined} title={draft.title || "Book"} author={draft.author} />
               ) : draft.coverUrl ? (
@@ -177,7 +192,6 @@ export function BooksManager() {
           </div>
 
           <div className="grid content-start gap-3 sm:grid-cols-2">
-            <h2 className="font-display text-2xl font-bold uppercase sm:col-span-2">{draft.isNew ? "Add a book" : "Edit book"}</h2>
             <Field label="Name of book">
               <input className="field w-full px-3 py-2" placeholder="e.g. The Hobbit" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
             </Field>
@@ -246,18 +260,9 @@ export function BooksManager() {
             <div className="flex items-end sm:col-span-2">
               <Toggle checked={!draft.hidden} onChange={(v) => setDraft({ ...draft, hidden: !v })} label="Show on the Home library shelf" />
             </div>
-            <div className="flex flex-wrap items-center gap-3 pt-2 sm:col-span-2">
-              {err && <span className="text-sm text-bad">{err}</span>}
-              <span className="flex-1" />
-              <button className="btn btn-ghost" onClick={() => setDraft(null)} disabled={busy}>
-                Cancel
-              </button>
-              <button className="btn btn-primary" onClick={save} disabled={busy}>
-                {busy ? "Saving…" : "Save"}
-              </button>
-            </div>
           </div>
         </section>
+        </Drawer>
       )}
 
       {BOOK_STATUSES.map(([s, label]) => {
@@ -310,6 +315,42 @@ export function BooksManager() {
           </section>
         );
       })}
+    </div>
+  );
+}
+
+/** Side drawer for the book form: slides in from the right, header and Save stay in view, Esc or the backdrop closes it */
+function Drawer({ title, subtitle, onClose, footer, children }: { title: string; subtitle?: string; onClose: () => void; footer: ReactNode; children: ReactNode }) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === "Escape" && close.current();
+    document.addEventListener("keydown", key);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", key);
+      document.body.style.overflow = prev;
+    };
+  }, []);
+  return (
+    <div className="fixed inset-0 z-[100]" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-[2px]" onClick={onClose} />
+      <aside className="absolute inset-y-0 right-0 flex w-full max-w-xl flex-col border-l border-line-2 bg-card shadow-2xl [animation:drawer-in_.25s_ease-out]">
+        <header className="flex items-start gap-3 border-b border-line px-5 py-4">
+          <div className="min-w-0 flex-1">
+            <h2 className="font-display text-2xl font-bold uppercase">{title}</h2>
+            {subtitle && <p className="truncate text-sm text-ink-2">{subtitle}</p>}
+          </div>
+          <button onClick={onClose} aria-label="Close" className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-ink-2 transition hover:bg-card-2 hover:text-ink">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </header>
+        <div className="flex-1 overflow-y-auto px-5 py-5">{children}</div>
+        <footer className="flex flex-wrap items-center gap-3 border-t border-line px-5 py-3">{footer}</footer>
+      </aside>
     </div>
   );
 }
