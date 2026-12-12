@@ -306,17 +306,17 @@ export function chesslyChapters(): Chapter[] {
 }
 
 /* ---------------------------- Woodpecker Method ---------------------------- */
-/** Woodpecker Method, one level after the other (agreed 12 Dec 2026): Easy 1-222 at 15 per session, Intermediate 223-984 at 10, Advanced 985-1128 at 5 */
+/** Woodpecker Method split into sessions of 8 puzzles (agreed 3 Dec 2026): Easy 1-222, Intermediate 223-984, Advanced 985-1128 */
 export function woodpeckerChapters(): Chapter[] {
-  const parts: [string, string, number, number, number][] = [
-    ["easy", "Easy exercises (1-222)", 1, 222, 15],
-    ["intermediate", "Intermediate exercises (223-984)", 223, 984, 10],
-    ["advanced", "Advanced exercises (985-1128)", 985, 1128, 5],
+  const parts: [string, string, number, number][] = [
+    ["easy", "Easy exercises (1-222)", 1, 222],
+    ["intermediate", "Intermediate exercises (223-984)", 223, 984],
+    ["advanced", "Advanced exercises (985-1128)", 985, 1128],
   ];
-  return parts.map(([id, title, from, to, per]) => {
+  return parts.map(([id, title, from, to]) => {
     const sections: Section[] = [];
-    for (let a = from; a <= to; a += per) {
-      const b = Math.min(a + per - 1, to);
+    for (let a = from; a <= to; a += 8) {
+      const b = Math.min(a + 7, to);
       sections.push(sec(`${a}`, `Puzzles ${a}-${b}`));
     }
     return { id, title, sections };
