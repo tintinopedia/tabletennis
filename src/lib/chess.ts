@@ -235,7 +235,10 @@ export function generateSessions(n: number, plan: PlanItem[], courses: Course[],
     for (const b of p.blocks) {
       const c = courses.find((x) => x.id === b.courseId);
       if (!c) continue;
-      const i = unitIdx(c).findIndex((u) => u.key === blockKey(b));
+      const units = unitIdx(c);
+      let i = units.findIndex((u) => u.key === blockKey(b));
+      // a session from before a chapter was split into studies counts as its first study
+      if (i < 0 && b.chapterId && !b.sectionId) i = units.findIndex((u) => u.chapterId === b.chapterId);
       if (i >= 0) last[c.id] = Math.max(last[c.id] ?? -1, i);
     }
   const nextBlock = (courseId: string | undefined, minutes: number): Block | null => {
@@ -321,34 +324,43 @@ export function woodpeckerChapters(): Chapter[] {
 }
 
 /* ------------------------- King's Indian Defence ------------------------- */
-/** Chessly King's Indian Defense course chapters (shared 3 Dec 2026); one chapter per opening session */
+/** Builds Chessly opening chapters with one section per Study; each section is one daily opening session (agreed 12 Dec 2026) */
+function studyChapters(prefix: string, rows: [string, string[]][]): Chapter[] {
+  return rows.map(([title, studies], i) => ({
+    id: `${prefix}${i + 1}`,
+    title: `Chapter ${i + 1}: ${title}`,
+    sections: studies.map((t, j) => sec(`s${j + 1}`, `Study ${j + 1}: ${t}`)),
+  }));
+}
+
+/** Chessly King's Indian Defense course: chapters and studies (shared 12 Dec 2026) */
 export function kidChapters(): Chapter[] {
-  return [
-    "Main Line Be2 Part 1",
-    "Main Line Be2 Part 2",
-    "The Four Pawns Attack (5.f4)",
-    "Samisch (5.f3)",
-    "Nc3 Without e4",
-    "Setups Without Nc3",
-    "Anti-English, Anti-Reti",
-  ].map((t, i) => ({ id: `k${i + 1}`, title: `Chapter ${i + 1}: ${t}`, sections: [] }));
+  return studyChapters("k", [
+    ["Main Line Be2 Part 1", ["White plays 7.O-O", "White plays 7.d5"]],
+    ["Main Line Be2 Part 2", ["White Plays 7.dxe5", "Other 6th Moves"]],
+    ["The Four Pawns Attack (5.f4)", ["White Plays 7.fxe5", "White Plays 7.dxe5 or 7.d5"]],
+    ["Samisch (5.f3)", ["White Plays 7.d5", "White Plays 7.Nge2 or 7.dxc5"]],
+    ["Nc3 Without e4", ["All Lines"]],
+    ["Setups Without Nc3", ["All Lines"]],
+    ["Anti-English, Anti-Reti", ["All Lines"]],
+  ]);
 }
 
 /* ----------------------------- London System ----------------------------- */
-/** Chessly The London System course chapters (shared 3 Dec 2026); one chapter per opening session */
+/** Chessly The London System course: chapters and studies (shared 12 Dec 2026) */
 export function londonChapters(): Chapter[] {
-  return [
-    "Black's Best Setup (d5, e6, Nf6)",
-    "Black's c5 Setup (without e6)",
-    "Bonus Weapon vs ...c5",
-    "Black Plays Bf5 or Bg4",
-    "Black Plays Nc6 Early",
-    "Black's Weird 2nd Moves",
-    "The Nimzo & Queen's Indian Setups",
-    "The Pirc & Grunfeld Setups",
-    "Other Nf6 Lines",
-    "The London Anti-Dutch",
-  ].map((t, i) => ({ id: `l${i + 1}`, title: `Chapter ${i + 1}: ${t}`, sections: [] }));
+  return studyChapters("l", [
+    ["Black's Best Setup (d5, e6, Nf6)", ["Black Plays Be7", "Black Plays Bd6", "Black Plays Bd6 Earlier", "Black's Other Options"]],
+    ["Black's c5 Setup (without e6)", ["Black Plays d5, c5, Nf6, Nc6"]],
+    ["Bonus Weapon vs ...c5", ["The Reverse Albin (e4!?)", "We Play 4.dxc5", "The Stonewall Setup (6. Bd3)"]],
+    ["Black Plays Bf5 or Bg4", ["Black Plays 3...c5 and 5...Bf5 or 5...Bg4", "Black Plays 3...Bg4", "Black Plays 3...Bf5", "The Copycat London"]],
+    ["Black Plays Nc6 Early", ["The Noob Setup", "Reverse Jobava London", "Black Plays 3...f6"]],
+    ["Black's Weird 2nd Moves", ["Random Moves after 1...d5 (2...c6/g6/f6)"]],
+    ["The Nimzo & Queen's Indian Setups", ["Black Plays 4...b6", "Black Plays 4...Nc6 or 4...Qb6", "Black Plays 3...b6"]],
+    ["The Pirc & Grunfeld Setups", ["London -> Pirc Defense", "The Grunfeld Setup"]],
+    ["Other Nf6 Lines", ["Black Plays 1...Nf6 and 2...c5", "Random Moves After 1...Nf6"]],
+    ["The London Anti-Dutch", ["Black Plays 3...e6", "Black Plays 3...g6"]],
+  ]);
 }
 
 /* ------------------------------- Caro-Kann ------------------------------- */
