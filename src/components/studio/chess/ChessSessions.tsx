@@ -70,6 +70,15 @@ export function ChessSessions() {
 
   const first = false; // starter card now lives in CourseUpdateCard
 
+  const actions = (s: PlanItem) => (
+    <>
+      <button className="btn btn-ghost !px-3 !py-1 text-xs" onClick={() => setEdit(JSON.parse(JSON.stringify({ id: s.id, seq: s.seq, blocks: s.blocks, status: s.status })))}>
+        Edit
+      </button>
+      <ConfirmButton label="Delete" onConfirm={() => remove("chessPlan", s.id)} />
+    </>
+  );
+  const undo = (r: PlanItem) => <ConfirmButton label="Undo" confirm="Put back in the queue?" onConfirm={() => put("chessPlan", r.id, { seq: r.seq, blocks: r.blocks, status: "pending" })} />;
   return (
     <div className="space-y-6">
       <Toast text={toast} />
@@ -166,19 +175,21 @@ export function ChessSessions() {
               {edit?.id === s.id ? (
                 <SessionEditor item={edit} courses={courses} onChange={setEdit} onCancel={() => setEdit(null)} onSave={() => run(async () => { await put("chessPlan", edit.id, edit); setEdit(null); }, "Session saved")} />
               ) : (
-                <div className="flex flex-wrap items-start gap-3">
-                  <div className="w-32 shrink-0">
-                    <p className="num text-sm font-semibold">#{s.seq}</p>
-                    <p className="text-xs text-muted">{fmtSlot(s.slotDate)}</p>
-                    {s.current && <p className="text-[11px] font-semibold text-ball">{s.due ? "Due now" : "Next"}</p>}
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-3">
+                  <div className="flex items-start justify-between gap-3 sm:block sm:w-32 sm:shrink-0">
+                    <div>
+                      <p className="text-sm">
+                        <span className="num font-semibold">#{s.seq}</span>
+                        <span className="text-muted sm:block sm:text-xs"> · {fmtSlot(s.slotDate)}</span>
+                      </p>
+                      {s.current && <p className="text-[11px] font-semibold text-ball">{s.due ? "Due now" : "Next"}</p>}
+                    </div>
+                    <div className="flex shrink-0 gap-2 sm:hidden">{actions(s)}</div>
                   </div>
                   <div className="min-w-0 flex-1">
                     <BlockList item={s} courses={courses} />
                   </div>
-                  <button className="btn btn-ghost !px-3 !py-1 text-xs" onClick={() => setEdit(JSON.parse(JSON.stringify({ id: s.id, seq: s.seq, blocks: s.blocks, status: s.status })))}>
-                    Edit
-                  </button>
-                  <ConfirmButton label="Delete" onConfirm={() => remove("chessPlan", s.id)} />
+                  <div className="hidden shrink-0 gap-2 sm:flex">{actions(s)}</div>
                 </div>
               )}
             </li>
@@ -203,16 +214,19 @@ export function ChessSessions() {
                   <ConfirmButton label="Undo" confirm="Remove this absence?" onConfirm={() => remove("chessAbsences", r.absence.id)} />
                 </li>
               ) : (
-                <li key={r.id} className="flex flex-wrap items-start gap-3 py-3 text-sm">
-                  <span className="w-32 shrink-0">
-                    <span className="num block font-semibold">#{r.seq}</span>
-                    <span className="text-muted">{fmtSlot(r.slotDate)}</span>
-                  </span>
+                <li key={r.id} className="flex flex-col gap-2 py-3 text-sm sm:flex-row sm:items-start sm:gap-3">
+                  <div className="flex items-start justify-between gap-3 sm:block sm:w-32 sm:shrink-0">
+                    <p>
+                      <span className="num font-semibold">#{r.seq}</span>
+                      <span className="text-muted sm:block"> · {fmtSlot(r.slotDate)}</span>
+                    </p>
+                    <span className="shrink-0 sm:hidden">{undo(r)}</span>
+                  </div>
                   <div className="min-w-0 flex-1">
                     <BlockList item={r} courses={courses} showCoverage />
                     {r.notes && <p className="mt-1 text-xs text-ink-2">“{r.notes}”</p>}
                   </div>
-                  <ConfirmButton label="Undo" confirm="Put back in the queue?" onConfirm={() => put("chessPlan", r.id, { seq: r.seq, blocks: r.blocks, status: "pending" })} />
+                  <span className="hidden shrink-0 sm:block">{undo(r)}</span>
                 </li>
               )
             )}
