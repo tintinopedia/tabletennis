@@ -94,31 +94,42 @@ export function GamesTab({ games, cc, canEdit, onDone }: { games: ChessGame[]; c
         {shown.length === 0 && <li className="py-6 text-center text-sm text-muted">No games yet.</li>}
         {shown.map((g) => (
           <li key={g.key} className="py-3 text-sm">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="num w-28 text-muted">{fmtDate(g.date, { day: "numeric", month: "short", year: "numeric" })}</span>
-              <span className="min-w-0 flex-1">
-                <span className="font-semibold">vs {g.opponent}</span>
-                {g.oppRating ? <span className="text-muted"> ({g.oppRating})</span> : null}
-                <span className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${g.source === "Chess.com" ? "bg-[#0b8043]/25 text-[#a7e3bf]" : g.source === "Chess-results" ? "bg-table/20 text-[#8fbcf3]" : g.source === "CircleChess" ? "bg-[#7c3aed]/25 text-[#c4b5fd]" : "bg-card-3 text-ink-2"}`}>{g.source === "Manual" ? "By hand" : g.source}</span>
-                <span className="block truncate text-xs text-muted">{[g.color, g.meta].filter(Boolean).join(" · ")}</span>
-              </span>
-              <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${g.result === "Win" ? "bg-good-soft text-good" : g.result === "Loss" ? "bg-bad-soft text-bad" : "bg-card-3 text-ink-2"}`}>{g.result}</span>
-              {g.link && (
-                <a href={g.link} target="_blank" rel="noreferrer" className="text-xs font-medium text-[#8fbcf3] hover:underline">
-                  View
-                </a>
-              )}
-              {canEdit && editing !== g.key && (
-                <button
-                  className="text-xs font-semibold text-[#8fbcf3] hover:underline"
-                  onClick={() => {
-                    setEditing(g.key);
-                    setText(g.notes);
-                  }}
-                >
-                  {g.notes ? "Edit note" : "Add note"}
-                </button>
-              )}
+            <div className="flex items-start gap-3">
+              <span className="num hidden w-28 shrink-0 pt-0.5 text-muted sm:block">{fmtDate(g.date, { day: "numeric", month: "short", year: "numeric" })}</span>
+              <div className="min-w-0 flex-1">
+                <p className="num text-xs text-muted sm:hidden">{fmtDate(g.date, { day: "numeric", month: "short", year: "numeric" })}</p>
+                <p className="flex min-w-0 items-baseline gap-1">
+                  <span className="truncate font-semibold">vs {g.opponent}</span>
+                  {g.oppRating ? <span className="num shrink-0 text-muted">({g.oppRating})</span> : null}
+                </p>
+                <p className="mt-1 flex min-w-0 items-center gap-2">
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${g.source === "Chess.com" ? "bg-[#0b8043]/25 text-[#a7e3bf]" : g.source === "Chess-results" ? "bg-table/20 text-[#8fbcf3]" : g.source === "CircleChess" ? "bg-[#7c3aed]/25 text-[#c4b5fd]" : "bg-card-3 text-ink-2"}`}>{g.source === "Manual" ? "By hand" : g.source}</span>
+                  <span className="truncate text-xs text-muted">{[g.color, g.meta].filter(Boolean).join(" · ")}</span>
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-center sm:gap-3">
+                <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${g.result === "Win" ? "bg-good-soft text-good" : g.result === "Loss" ? "bg-bad-soft text-bad" : "bg-card-3 text-ink-2"}`}>{g.result}</span>
+                {(g.link || (canEdit && editing !== g.key)) && (
+                  <span className="flex items-center gap-3">
+                    {g.link && (
+                      <a href={g.link} target="_blank" rel="noreferrer" className="text-xs font-medium text-[#8fbcf3] hover:underline">
+                        View
+                      </a>
+                    )}
+                    {canEdit && editing !== g.key && (
+                      <button
+                        className="text-xs font-semibold text-[#8fbcf3] hover:underline"
+                        onClick={() => {
+                          setEditing(g.key);
+                          setText(g.notes);
+                        }}
+                      >
+                        {g.notes ? "Edit note" : "Add note"}
+                      </button>
+                    )}
+                  </span>
+                )}
+              </div>
             </div>
             {editing === g.key ? (
               <div className="mt-2 flex flex-wrap items-start gap-2 sm:ml-[7.75rem]">
