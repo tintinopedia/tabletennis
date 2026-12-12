@@ -106,15 +106,15 @@ export function ChessTrainer() {
           </p>
           <ol className="mt-3 divide-y divide-line">
             {pending.slice(1, 7).map((s) => (
-              <li key={s.id} className="flex gap-3 py-3">
-                <span className="w-24 shrink-0 text-sm">
-                  <span className="block font-semibold">
+              <li key={s.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:gap-3">
+                <span className="flex shrink-0 flex-wrap items-baseline gap-x-2 text-sm sm:block sm:w-24">
+                  <span className="font-semibold sm:block">
                     {fmtSlot(s.slotDate)}
                   </span>
                   <span className="text-xs text-muted">#{s.seq}</span>
                   {holidayOn(s.slotDate) && (
                     <span
-                      className="mt-0.5 block text-[10px] font-semibold text-warn"
+                      className="text-[10px] font-semibold text-warn sm:mt-0.5 sm:block"
                       title={holidayOn(s.slotDate)}
                     >
                       Bank holiday

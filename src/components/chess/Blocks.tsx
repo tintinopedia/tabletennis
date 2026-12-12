@@ -80,27 +80,29 @@ export function NotAttended({ item, onDone }: { item: Scheduled; onDone?: (msg: 
 
 export function BlockList({ item, courses, showCoverage, onToggle, busy }: { item: Scheduled; courses: Course[]; showCoverage?: boolean; onToggle?: (i: number, v: boolean) => void; busy?: boolean }) {
   return (
-    <ul className="space-y-1.5">
+    <ul className="space-y-2">
       {item.blocks.map((b, i) => {
         const d = describeBlock(b, courses);
         const cov = item.coverage?.[i];
         return (
-          <li key={i} className="flex items-start gap-2 text-sm">
-            <span className={`mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${AREA_CLS[b.area] ?? "bg-card-3"}`}>{b.area}</span>
-            <span className="min-w-0 flex-1">
-              <span className="font-semibold">{d.url ? <a href={d.url} target="_blank" rel="noreferrer" className="hover:underline">{d.course}</a> : d.course}</span>
-              <span className="text-muted"> · {b.minutes} min</span>
-              {d.detail && <span className="block text-ink-2">{d.detail}</span>}
-              {d.focus && <span className="block text-xs text-warn">{d.focus}</span>}
-            </span>
-            {onToggle && (
-              <span className="shrink-0 pt-0.5">
-                <ConfirmToggle checked={!!cov} disabled={busy} onConfirm={(v) => onToggle(i, v)} ask={(v) => (v ? `${b.area} done?` : `Undo ${b.area.toLowerCase()} done?`)} label={<span className={`text-xs font-semibold ${cov ? "text-good" : "text-muted"}`}>{cov ? "Done" : "Confirm"}</span>} />
+          <li key={i} className="rounded-xl border border-line bg-card-2/50 px-3 py-2.5 text-sm">
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex min-w-0 items-center gap-2">
+                <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${AREA_CLS[b.area] ?? "bg-card-3"}`}>{b.area}</span>
+                <span className="num shrink-0 text-xs text-muted">{b.minutes} min</span>
               </span>
-            )}
-            {showCoverage && item.status !== "pending" && (
-              <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${cov ?? item.status === "covered" ? "bg-good-soft text-good" : "bg-bad-soft text-bad"}`}>{cov ?? item.status === "covered" ? "Covered" : "Not covered"}</span>
-            )}
+              {onToggle && (
+                <span className="shrink-0">
+                  <ConfirmToggle checked={!!cov} disabled={busy} onConfirm={(v) => onToggle(i, v)} ask={(v) => (v ? `${b.area} done?` : `Undo ${b.area.toLowerCase()} done?`)} label={<span className={`text-xs font-semibold ${cov ? "text-good" : "text-muted"}`}>{cov ? "Done" : "Confirm"}</span>} />
+                </span>
+              )}
+              {showCoverage && item.status !== "pending" && (
+                <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${cov ?? item.status === "covered" ? "bg-good-soft text-good" : "bg-bad-soft text-bad"}`}>{cov ?? item.status === "covered" ? "Covered" : "Not covered"}</span>
+              )}
+            </div>
+            <p className="mt-1.5 font-semibold leading-snug">{d.url ? <a href={d.url} target="_blank" rel="noreferrer" className="hover:underline">{d.course}</a> : d.course}</p>
+            {d.detail && <p className="mt-0.5 leading-snug text-ink-2">{d.detail}</p>}
+            {d.focus && <p className="mt-0.5 text-xs text-warn">{d.focus}</p>}
           </li>
         );
       })}
