@@ -1,4 +1,5 @@
 "use client";
+import { BrandLogo } from "./BrandLogo";
 import { Notifications } from "./Notifications";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -81,8 +82,7 @@ export function Header() {
       <header className="sticky top-0 z-30 border-b border-line bg-paper/85 pt-[env(safe-area-inset-top)] backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2 sm:px-6 md:py-2.5">
           <Link href="/" className="flex shrink-0 items-center gap-2.5">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/logo.png" alt="Tintinopedia" width={44} height={44} className="h-9 w-9 md:h-11 md:w-11" />
+            <BrandLogo title="Tintinopedia" className="h-9 w-9 md:h-11 md:w-11" />
             <span className="leading-none">
               <span className="font-display block text-lg font-bold uppercase tracking-wide md:text-xl">Tintin</span>
               <span className="block text-[11px] text-muted">My Journal</span>

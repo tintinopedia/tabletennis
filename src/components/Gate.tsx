@@ -1,6 +1,7 @@
 "use client";
 import type { ReactNode } from "react";
 import { useAuth } from "./AuthProvider";
+import { BrandLogo } from "./BrandLogo";
 import { LoginOptions } from "./LoginButtons";
 import { useData } from "./DataProvider";
 
@@ -11,8 +12,7 @@ export function Gate({ title, children }: { title: string; children: ReactNode }
   if (!user)
     return (
       <div className="card mx-auto mt-16 max-w-md p-8 text-center">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/brand/logo.png" alt="" className="mx-auto h-24 w-24" />
+        <BrandLogo className="mx-auto h-24 w-24" />
         <p className="font-display mt-2 text-3xl font-bold uppercase">{title}</p>
         <p className="mt-2 text-sm text-ink-2">Only Ahaan can sign in here.</p>
         <div className="mx-auto mt-6 max-w-xs">
