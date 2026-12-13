@@ -2,8 +2,10 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import "@fontsource/bangers/400.css";
+import "@fontsource/noto-sans-symbols-2/400.css";
 
 const WORDS = ["LOADING", "A", "CHAMPION"];
+const PIECES = ["♜", "♞", "♝", "♛", "♚", "♟\uFE0E"]; // chess pieces doing a wave under the ball
 const MIN_MS = 900; // long enough to see it, short enough not to annoy
 const MAX_MS = 12000; // never block the page for longer than this
 
@@ -86,6 +88,15 @@ export function HomeLoader() {
         <div className="relative mb-6 h-24 w-16" aria-hidden>
           <span className="loader-ball absolute left-1/2 top-0 block h-12 w-12 -translate-x-1/2 rounded-full" />
           <span className="loader-shadow absolute bottom-0 left-1/2 block h-2.5 w-12 -translate-x-1/2 rounded-[50%] bg-black/50" />
+        </div>
+
+        {/* chess pieces doing a wave, in step with the letters */}
+        <div className="mb-6 flex gap-3" aria-hidden>
+          {PIECES.map((p, i) => (
+            <span key={p} className="loader-piece inline-block" style={{ animationDelay: `${i * 110}ms` }}>
+              {p}
+            </span>
+          ))}
         </div>
 
         <h1 className="loader-text flex flex-wrap justify-center gap-x-[0.35em] text-center leading-none" style={{ fontFamily: "Bangers, 'Barlow Condensed', system-ui, sans-serif" }}>
