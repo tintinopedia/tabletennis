@@ -13,11 +13,14 @@ export type SessionEntry = {
   items: Record<string, ItemStatus>; // key = item index in the day
   tests: Record<string, TestEntry>; // key = test code
   hr: Record<string, number | null>; // key = drill code
+  rec?: Record<string, DrillRec>; // key = item index in the day: drill timed with Start/Stop
   matches: number;
   notes: string;
   updatedAt?: number;
   completedAt?: number;
 };
+/** One Start/Stop recording of a drill. hrs = one bpm per second (0 = no reading). */
+export type DrillRec = { code: string; startedAt: number; secs: number; avg: number | null; max: number | null; min: number | null; hrs: number[] };
 export type SessionMap = Record<number, SessionEntry>;
 export type VideoDoc = { id: string; url: string; youtubeId: string; title: string; recordedOn?: string; description?: string; published: boolean; order: number; createdAt: number };
 export type MantraPoint = { id: string; text: string };

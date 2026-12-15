@@ -3,7 +3,8 @@ import { useState } from "react";
 import { LEVELS as ALL_LEVELS } from "@/lib/plan";
 import { type CodeDef, type Day, type DayItem, type Level } from "@/lib/plan";
 import { isMet } from "@/lib/analytics";
-import type { ItemStatus, TestEntry } from "@/lib/store";
+import type { DrillRec, ItemStatus, TestEntry } from "@/lib/store";
+import { fmtDur } from "./LiveHR";
 import { VideoEmbed, ExhibitGrid, StoredImageGrid } from "./Media";
 
 export const KIND_STYLE = {
@@ -27,9 +28,14 @@ type Props = {
   onTest: (code: string, t: TestEntry) => void;
   onHr: (v: number | null) => void;
   defaultOpen?: boolean;
+  /** saved Start/Stop recording */
+  rec?: DrillRec;
+  /** set while this drill is running */
+  run?: { secs: number; bpm: number | null } | null;
+  onStartStop?: () => void;
 };
 
-export function ItemPanel({ day, item, index, def, status, tests, hr, readOnly, defaultLevel, onStatus, onTest, onHr, defaultOpen }: Props) {
+export function ItemPanel({ day, item, index, def, status, tests, hr, readOnly, defaultLevel, onStatus, onTest, onHr, defaultOpen, rec, run, onStartStop }: Props) {
   const [open, setOpen] = useState(!!defaultOpen);
   const steps = def?.steps ?? [];
   const exhibits = def?.exhibits ?? [];
@@ -77,6 +83,24 @@ export function ItemPanel({ day, item, index, def, status, tests, hr, readOnly, 
             <path d="M5.5 7.5 10 12l4.5-4.5" stroke="currentColor" strokeWidth="2" fill="none" />
           </svg>
         </button>
+        {onStartStop && status !== "skipped" && (
+          <button
+            onClick={onStartStop}
+            className={`flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold transition ${run ? "bg-brand text-white" : "bg-good text-paper hover:opacity-90"}`}
+            aria-label={run ? `Stop ${item.code}` : `Start ${item.code}`}
+          >
+            {run ? (
+              <>
+                <span aria-hidden>■</span> Stop <span className="num">{fmtDur(run.secs)}</span>
+                {run.bpm ? <span className="num opacity-90">· ♥ {run.bpm}</span> : null}
+              </>
+            ) : (
+              <>
+                <span aria-hidden>▶</span> {rec ? "Restart" : "Start"}
+              </>
+            )}
+          </button>
+        )}
         <div className="flex w-full overflow-hidden rounded-full border border-line-2 text-sm sm:w-auto" role="group" aria-label="Status">
           {(["done", "skipped"] as const).map((s) => (
             <button
@@ -92,6 +116,29 @@ export function ItemPanel({ day, item, index, def, status, tests, hr, readOnly, 
           ))}
         </div>
       </div>
+
+      {rec && !run && (
+        <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-line px-3 py-2 text-sm sm:px-4">
+          <span>
+            ⏱ <b className="num">{fmtDur(rec.secs)}</b>
+          </span>
+          {rec.avg ? (
+            <>
+              <span className="text-ink-2">
+                ♥ avg <b className="num text-ink">{rec.avg}</b>
+              </span>
+              <span className="text-ink-2">
+                max <b className="num text-ink">{rec.max}</b>
+              </span>
+              <span className="text-ink-2">
+                min <b className="num text-ink">{rec.min}</b>
+              </span>
+            </>
+          ) : (
+            <span className="text-muted">No heart rate (strap not connected)</span>
+          )}
+        </div>
+      )}
 
       {confirm && !readOnly && (
         <div className={`flex flex-wrap items-center gap-2 border-t px-3 py-2.5 text-sm sm:px-4 ${confirm === "ask" ? "border-good/30 bg-good-soft" : "border-warn/30 bg-warn-soft"}`} role="alert">

@@ -5,9 +5,11 @@ import { Gate } from "@/components/Gate";
 import { ChessTrainer } from "@/components/chess/ChessTrainer";
 import { useData } from "@/components/DataProvider";
 import { ItemPanel } from "@/components/ItemPanel";
+import { HrBar, useHeartRate } from "@/components/LiveHR";
+import { useWakeLock } from "@/lib/useWakeLock";
 import type { Catalog, Day, Level } from "@/lib/plan";
 import { currentDay, fmtDate, todayIso } from "@/lib/analytics";
-import { saveSession, type SessionEntry, type ItemStatus, saveError } from "@/lib/store";
+import { saveSession, type SessionEntry, type ItemStatus, type DrillRec, saveError } from "@/lib/store";
 
 export default function TrainPage() {
   return (
@@ -36,14 +38,19 @@ function TrainTabs() {
     else u.searchParams.delete("tab");
     window.history.replaceState(null, "", u.toString());
   };
+  const awake = useWakeLock();
   return (
     <div className="space-y-6 pt-6">
+      <div className="flex flex-wrap items-center gap-3">
       <div className="flex w-fit gap-1 rounded-full border border-line bg-paper/90 p-1" role="tablist">
         {TRAIN_TABS.map(([k, label]) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => pick(k)} className={`rounded-full px-5 py-1.5 text-sm font-medium transition ${tab === k ? "bg-ink text-paper" : "text-ink-2 hover:text-ink"}`}>
             {label}
           </button>
         ))}
+      </div>
+        {awake === "on" && <span className="rounded-full bg-good-soft px-3 py-1 text-xs font-medium text-good">☀ Screen stays on</span>}
+        {awake === "off" && <span className="rounded-full bg-warn-soft px-3 py-1 text-xs font-medium text-warn">Tap anywhere to keep the screen on</span>}
       </div>
       {tab === "tt" ? <Trainer /> : <ChessTrainer />}
     </div>
@@ -98,6 +105,27 @@ function Trainer() {
   }, []);
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
+
+  // Start/Stop drill recording: time plus one heart-rate sample per second
+  const strap = useHeartRate();
+  const run = useRef<{ index: number; code: string; startedAt: number; hrs: number[] } | null>(null);
+  const [running, setRunning] = useState<{ index: number; secs: number } | null>(null);
+  useEffect(() => {
+    if (!running) return;
+    const t = setInterval(() => {
+      const r = run.current;
+      if (!r) return;
+      const secs = Math.floor((Date.now() - r.startedAt) / 1000);
+      while (r.hrs.length < secs) r.hrs.push(strap.latest.current ?? 0);
+      setRunning({ index: r.index, secs });
+    }, 1000);
+    return () => clearInterval(t);
+  }, [running?.index, strap.latest]);
+  // a running drill belongs to the day it was started on
+  useEffect(() => {
+    run.current = null;
+    setRunning(null);
+  }, [viewDay]);
 
   useEffect(() => {
     setEntry(sessions[viewDay] ?? blank(viewDay));
@@ -194,6 +222,36 @@ function Trainer() {
     }
   };
 
+  const stopDrill = () => {
+    const r = run.current;
+    if (!r) return;
+    run.current = null;
+    setRunning(null);
+    const secs = Math.max(1, Math.round((Date.now() - r.startedAt) / 1000));
+    const got = r.hrs.filter((v) => v > 0);
+    const rec: DrillRec = {
+      code: r.code,
+      startedAt: r.startedAt,
+      secs,
+      avg: got.length ? Math.round(got.reduce((a, b) => a + b, 0) / got.length) : null,
+      max: got.length ? Math.max(...got) : null,
+      min: got.length ? Math.min(...got) : null,
+      hrs: r.hrs.slice(0, 7200),
+    };
+    const tracksHr = day?.items[r.index]?.hr;
+    update((e) => {
+      e.rec = { ...(e.rec ?? {}), [String(r.index)]: rec };
+      if (tracksHr && rec.max) e.hr[r.code] = rec.max;
+      return e;
+    });
+  };
+  const startDrill = (i: number, code: string) => {
+    if (locked) return;
+    stopDrill();
+    run.current = { index: i, code, startedAt: Date.now(), hrs: [] };
+    setRunning({ index: i, secs: 0 });
+  };
+
   const setStatus = (i: number, code: string, s: ItemStatus | null) =>
     update((e) => {
       if (s === null) {
@@ -250,6 +308,8 @@ function Trainer() {
           <div className="h-full rounded-full bg-table" style={{ width: `${progress * 100}%` }} />
         </div>
       </div>
+
+      {!locked && !isComplete && <HrBar hr={strap} />}
 
       {watch && (
         <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-critical/30 bg-bad-soft p-3 text-sm">
@@ -401,6 +461,9 @@ function Trainer() {
             onStatus={(s) => setStatus(i, it.code, s)}
             onTest={(c, t) => update((e) => ({ ...e, tests: { ...e.tests, [c]: t } }))}
             onHr={(v) => update((e) => ({ ...e, hr: { ...e.hr, [it.code]: v } }))}
+            rec={entry.rec?.[String(i)]}
+            run={running?.index === i ? { secs: running.secs, bpm: strap.bpm } : null}
+            onStartStop={locked || isComplete ? undefined : () => (running?.index === i ? stopDrill() : startDrill(i, it.code))}
           />
         ))}
       </div>
