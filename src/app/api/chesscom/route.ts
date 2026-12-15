@@ -13,7 +13,7 @@ const LABELS: Record<string, string> = { chess_rapid: "Rapid", chess_blitz: "Bli
 
 type WLD = { w: number; l: number; d: number };
 type Side = { username: string; rating?: number; result: string };
-type Game = { url: string; end_time: number; time_class: string; rules: string; eco?: string; white: Side; black: Side; accuracies?: { white?: number; black?: number } };
+type Game = { url: string; end_time: number; pgn?: string; time_class: string; rules: string; eco?: string; white: Side; black: Side; accuracies?: { white?: number; black?: number } };
 type StatBlock = { last?: { rating: number }; best?: { rating: number; score?: number }; record?: { win: number; loss: number; draw: number }; highest?: { rating: number }; lowest?: { rating: number } };
 
 async function get<T>(url: string): Promise<T | null> {
@@ -95,8 +95,13 @@ export async function GET(req: Request) {
         accSum += acc;
         accN++;
       }
+      // PGN header: [UTCDate "2026.12.15"] [UTCTime "10:20:30"] is when the game started
+      const d = g.pgn?.match(/\[UTCDate "(\d{4})\.(\d{2})\.(\d{2})"\]/);
+      const tm = g.pgn?.match(/\[UTCTime "(\d{2}):(\d{2}):(\d{2})"\]/);
+      const start = d && tm ? Date.UTC(+d[1], +d[2] - 1, +d[3], +tm[1], +tm[2], +tm[3]) : null;
       return {
         t: g.end_time * 1000,
+        start: start && start <= g.end_time * 1000 ? start : null,
         url: g.url,
         opponent: opp.username,
         oppRating: opp.rating ?? null,

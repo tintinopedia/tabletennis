@@ -163,6 +163,10 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isAhaan();
     }
+    match /hrSessions/{id} {
+      allow read: if true;
+      allow write: if isAhaan();
+    }
     match /chessTournaments/{id} {
       allow read: if true;
       allow write: if isAhaan();

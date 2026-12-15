@@ -3,8 +3,9 @@ import { useEffect, useMemo, useState } from "react";
 import { put, saveError, subscribe } from "@/lib/store";
 import { fmtDate } from "@/lib/analytics";
 import type { ChessComSummary, ChessGame, GameResult } from "@/lib/chess";
+import { fmtClock, summarizeHr, type HrSession, type HrSummary } from "@/lib/heartRate";
 
-type Row = { key: string; source: "Chess.com" | "Manual" | "Chess-results" | "CircleChess"; date: string; t: number; opponent: string; oppRating?: number | null; color: string; result: GameResult; meta: string; link?: string; notes: string; manual?: ChessGame; noteId?: string };
+type Row = { key: string; source: "Chess.com" | "Manual" | "Chess-results" | "CircleChess"; date: string; t: number; opponent: string; oppRating?: number | null; color: string; result: GameResult; meta: string; link?: string; notes: string; manual?: ChessGame; noteId?: string; hrFrom?: number; hrTo?: number };
 type GameNote = { id: string; url: string; notes: string; updatedAt: number };
 
 /** Chess.com links look like https://www.chess.com/game/live/123: the note's doc id is "live-123" */
@@ -21,7 +22,10 @@ export function GamesTab({ games, cc, canEdit, onDone }: { games: ChessGame[]; c
   const [editing, setEditing] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [hrs, setHrs] = useState<HrSession[]>([]);
+  const [linking, setLinking] = useState<string | null>(null);
   useEffect(() => subscribe<GameNote>("chessGameNotes", setNotes), []);
+  useEffect(() => subscribe<HrSession>("hrSessions", setHrs), []);
 
   const rows = useMemo<Row[]>(() => {
     const byId = new Map(notes.map((n) => [n.id, n.notes]));
@@ -38,16 +42,49 @@ export function GamesTab({ games, cc, canEdit, onDone }: { games: ChessGame[]; c
       link: g.link,
       notes: g.notes ?? "",
       manual: g,
+      hrFrom: g.hrFrom,
+      hrTo: g.hrTo,
     }));
     const online: Row[] = (cc.data?.games.recent ?? []).map((g) => {
       const id = noteIdOf(g.url);
       const t = g.t < 1e12 ? g.t * 1000 : g.t;
-      return { key: `c-${id}`, source: "Chess.com", date: toIso(t), t, opponent: g.opponent, oppRating: g.oppRating, color: g.color, result: g.result, meta: [g.cls, g.opening, g.how].filter(Boolean).join(" · "), link: g.url, notes: byId.get(id) ?? "", noteId: id };
+      return { key: `c-${id}`, source: "Chess.com", date: toIso(t), t, opponent: g.opponent, oppRating: g.oppRating, color: g.color, result: g.result, meta: [g.cls, g.opening, g.how].filter(Boolean).join(" · "), link: g.url, notes: byId.get(id) ?? "", noteId: id, hrFrom: g.start ?? undefined, hrTo: g.start ? t : undefined };
     });
     return [...manual, ...online].sort((a, b) => b.t - a.t);
   }, [games, cc.data, notes]);
 
   const shown = rows.filter((r) => src === "all" || r.source === src);
+  const hrOf = useMemo(() => {
+    const m = new Map<string, HrSummary>();
+    if (!hrs.length) return m;
+    for (const r of rows) {
+      if (!r.hrFrom || !r.hrTo) continue;
+      const sum = summarizeHr(hrs, r.hrFrom, r.hrTo);
+      if (sum) m.set(r.key, sum);
+    }
+    return m;
+  }, [rows, hrs]);
+  const recentHr = useMemo(() => [...hrs].sort((a, b) => b.startedAt - a.startedAt).slice(0, 12), [hrs]);
+  const linkHr = async (r: Row, sessionId: string) => {
+    if (!r.manual) return;
+    const { id, ...rest } = r.manual;
+    const s = hrs.find((x) => x.id === sessionId);
+    setBusy(true);
+    try {
+      if (s) await put("chessGames", id, { ...rest, hrFrom: s.startedAt, hrTo: s.endedAt });
+      else {
+        const { hrFrom: _a, hrTo: _b, ...plain } = rest;
+        void _a;
+        void _b;
+        await put("chessGames", id, plain);
+      }
+      onDone(s ? "Heart rate linked" : "Heart rate removed");
+      setLinking(null);
+    } catch (e) {
+      onDone(saveError(e));
+    }
+    setBusy(false);
+  };
   const count = (r: GameResult) => shown.filter((x) => x.result === r).length;
 
   const save = async (r: Row) => {
@@ -106,6 +143,7 @@ export function GamesTab({ games, cc, canEdit, onDone }: { games: ChessGame[]; c
                   <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${g.source === "Chess.com" ? "bg-[#0b8043]/25 text-[#a7e3bf]" : g.source === "Chess-results" ? "bg-table/20 text-[#8fbcf3]" : g.source === "CircleChess" ? "bg-[#7c3aed]/25 text-[#c4b5fd]" : "bg-card-3 text-ink-2"}`}>{g.source === "Manual" ? "By hand" : g.source}</span>
                   <span className="truncate text-xs text-muted">{[g.color, g.meta].filter(Boolean).join(" · ")}</span>
                 </p>
+                {hrOf.get(g.key) && <HrLine s={hrOf.get(g.key)!} />}
               </div>
               <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-center sm:gap-3">
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${g.result === "Win" ? "bg-good-soft text-good" : g.result === "Loss" ? "bg-bad-soft text-bad" : "bg-card-3 text-ink-2"}`}>{g.result}</span>
@@ -115,6 +153,11 @@ export function GamesTab({ games, cc, canEdit, onDone }: { games: ChessGame[]; c
                       <a href={g.link} target="_blank" rel="noreferrer" className="text-xs font-medium text-[#8fbcf3] hover:underline">
                         View
                       </a>
+                    )}
+                    {canEdit && g.manual && hrs.length > 0 && linking !== g.key && (
+                      <button className="text-xs font-semibold text-[#8fbcf3] hover:underline" onClick={() => setLinking(g.key)}>
+                        {g.hrFrom ? "♥ Change" : "♥ Link"}
+                      </button>
                     )}
                     {canEdit && editing !== g.key && (
                       <button
@@ -131,6 +174,22 @@ export function GamesTab({ games, cc, canEdit, onDone }: { games: ChessGame[]; c
                 )}
               </div>
             </div>
+            {linking === g.key && (
+              <div className="mt-2 flex flex-wrap items-center gap-2 sm:ml-[7.75rem]">
+                <select className="field min-w-0 flex-1 px-3 py-2 text-sm" defaultValue="" disabled={busy} onChange={(e) => e.target.value && linkHr(g, e.target.value === "none" ? "" : e.target.value)}>
+                  <option value="">Pick the heart rate recording of this game</option>
+                  {recentHr.map((h) => (
+                    <option key={h.id} value={h.id}>
+                      {new Date(h.startedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })} · {fmtClock(h.startedAt)} to {fmtClock(h.endedAt)}
+                    </option>
+                  ))}
+                  {g.hrFrom && <option value="none">Remove heart rate</option>}
+                </select>
+                <button className="btn btn-ghost !py-1.5" onClick={() => setLinking(null)}>
+                  Cancel
+                </button>
+              </div>
+            )}
             {editing === g.key ? (
               <div className="mt-2 flex flex-wrap items-start gap-2 sm:ml-[7.75rem]">
                 <textarea rows={2} autoFocus className="field min-w-0 flex-1 px-3 py-2 text-sm" placeholder="What did you learn from this game? (optional)" value={text} onChange={(e) => setText(e.target.value)} />
@@ -148,5 +207,25 @@ export function GamesTab({ games, cc, canEdit, onDone }: { games: ChessGame[]; c
         ))}
       </ul>
     </section>
+  );
+}
+
+/** "♥ 112 avg (98-131) · 5 min: 108 · 115 · 3 min: 118" */
+function HrLine({ s }: { s: HrSummary }) {
+  return (
+    <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+      <span className="font-semibold text-brand">
+        ♥ <span className="num">{s.avg}</span> bpm avg
+      </span>
+      <span className="num text-muted">
+        ({s.min}-{s.max})
+      </span>
+      {s.buckets.length > 1 &&
+        s.buckets.map((b, i) => (
+          <span key={i} className="num rounded-md bg-card-2 px-1.5 py-0.5 text-ink-2" title={`Block ${i + 1}: ${b.mins} min`}>
+            {b.mins}m: {b.avg}
+          </span>
+        ))}
+    </p>
   );
 }

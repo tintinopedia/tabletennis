@@ -1,4 +1,5 @@
 "use client";
+import { ChessHrRecorder } from "./ChessHrRecorder";
 import { holidayOn } from "@/lib/holidays";
 import Link from "next/link";
 import { useMemo } from "react";
@@ -95,6 +96,8 @@ export function ChessTrainer() {
           </p>
         )}
       </section>
+
+      <ChessHrRecorder onDone={showToast} />
 
       {pending.length > 1 && (
         <section className="card p-5">

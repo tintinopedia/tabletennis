@@ -86,11 +86,11 @@ export function useHeartRate(): HeartRate {
 }
 
 /** Connection bar shown above the drills. */
-export function HrBar({ hr }: { hr: HeartRate }) {
+export function HrBar({ hr, hint = "Tap Start on a drill to record it." }: { hr: HeartRate; hint?: string }) {
   if (!hr.supported)
     return (
       <div className="mt-4 rounded-xl border border-line bg-card p-3 text-sm text-ink-2">
-        ♥ Drill timing works here, but live heart rate needs Chrome on Android (or the Bluefy browser on iPhone/iPad).
+        ♥ Live heart rate needs Chrome (on a Mac, PC or Android) or the Bluefy browser on iPhone/iPad.
       </div>
     );
   const live = hr.status === "live";
@@ -105,7 +105,7 @@ export function HrBar({ hr }: { hr: HeartRate }) {
       </div>
       <p className="min-w-0 flex-1 text-xs text-muted">
         {live
-          ? `Live from ${hr.name}${hr.battery != null ? ` · battery ${hr.battery}%` : ""}. Tap Start on a drill to record it.`
+          ? `Live from ${hr.name}${hr.battery != null ? ` · battery ${hr.battery}%` : ""}. ${hint}`
           : hr.msg || "Wear the strap, wet the pads, close other apps using it, then tap Connect."}
       </p>
       {live ? (
