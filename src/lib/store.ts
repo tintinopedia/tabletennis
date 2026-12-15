@@ -12,7 +12,8 @@ export type SessionEntry = {
   trainingDate: string;
   items: Record<string, ItemStatus>; // key = item index in the day
   tests: Record<string, TestEntry>; // key = test code
-  hr: Record<string, number | null>; // key = drill code
+  hr: Record<string, number | null>; // key = drill code: peak bpm
+  hrx?: Record<string, { min: number | null; avg: number | null }>; // key = drill code: lowest and average bpm
   rec?: Record<string, DrillRec>; // key = item index in the day: drill timed with Start/Stop
   matches: number;
   notes: string;

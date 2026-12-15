@@ -241,7 +241,10 @@ function Trainer() {
     const tracksHr = day?.items[r.index]?.hr;
     update((e) => {
       e.rec = { ...(e.rec ?? {}), [String(r.index)]: rec };
-      if (tracksHr && rec.max) e.hr[r.code] = rec.max;
+      if (tracksHr && rec.max) {
+        e.hr[r.code] = rec.max;
+        e.hrx = { ...(e.hrx ?? {}), [r.code]: { min: rec.min, avg: rec.avg } };
+      }
       return e;
     });
   };
@@ -266,6 +269,7 @@ function Trainer() {
         const stillUsed = new Set(day.items.flatMap((it, j) => (j !== i && e.items[String(j)] === "done" ? (catalog[it.code]?.tests ?? []).map((t) => t.code) : [])));
         for (const t of tdefs) if (!stillUsed.has(t.code)) delete e.tests[t.code];
         delete e.hr[code];
+        if (e.hrx) delete e.hrx[code];
       }
       return e;
     });
@@ -461,6 +465,8 @@ function Trainer() {
             onStatus={(s) => setStatus(i, it.code, s)}
             onTest={(c, t) => update((e) => ({ ...e, tests: { ...e.tests, [c]: t } }))}
             onHr={(v) => update((e) => ({ ...e, hr: { ...e.hr, [it.code]: v } }))}
+            hrStat={entry.hrx?.[it.code]}
+            onHrStat={(k, v) => update((e) => ({ ...e, hrx: { ...(e.hrx ?? {}), [it.code]: { min: null, avg: null, ...e.hrx?.[it.code], [k]: v } } }))}
             rec={entry.rec?.[String(i)]}
             run={running?.index === i ? { secs: running.secs, bpm: strap.bpm } : null}
             onStartStop={locked || isComplete ? undefined : () => (running?.index === i ? stopDrill() : startDrill(i, it.code))}

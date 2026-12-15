@@ -27,6 +27,9 @@ type Props = {
   onStatus: (s: ItemStatus | null) => void;
   onTest: (code: string, t: TestEntry) => void;
   onHr: (v: number | null) => void;
+  /** lowest and average bpm for this drill */
+  hrStat?: { min: number | null; avg: number | null };
+  onHrStat?: (k: "min" | "avg", v: number | null) => void;
   defaultOpen?: boolean;
   /** saved Start/Stop recording */
   rec?: DrillRec;
@@ -35,7 +38,7 @@ type Props = {
   onStartStop?: () => void;
 };
 
-export function ItemPanel({ day, item, index, def, status, tests, hr, readOnly, defaultLevel, onStatus, onTest, onHr, defaultOpen, rec, run, onStartStop }: Props) {
+export function ItemPanel({ day, item, index, def, status, tests, hr, readOnly, defaultLevel, onStatus, onTest, onHr, hrStat, onHrStat, defaultOpen, rec, run, onStartStop }: Props) {
   const [open, setOpen] = useState(!!defaultOpen);
   const steps = def?.steps ?? [];
   const exhibits = def?.exhibits ?? [];
@@ -44,6 +47,8 @@ export function ItemPanel({ day, item, index, def, status, tests, hr, readOnly, 
   const codeRe = new RegExp(`(^|[^A-Za-z0-9])${item.code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^A-Za-z0-9]|$)`);
   const prescription = day.custom ? (item.note ? [item.note] : []) : day.main.filter((m) => codeRe.test(m));
   const kind = def?.kind ?? "table";
+  // lowest and average only exist when the chest strap recorded this drill
+  const fromStrap = !!(rec?.avg || hrStat?.min != null || hrStat?.avg != null);
   const hasResults = testDefs.length > 0 || item.hr;
   const showResults = hasResults && status !== "skipped";
   // videos stay visible at the table (collapse the step to hide them once it's done)
@@ -289,29 +294,42 @@ export function ItemPanel({ day, item, index, def, status, tests, hr, readOnly, 
                   );
                 })}
                 {item.hr && (
-                  <div className="grid grid-cols-[1fr_auto] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_150px_130px_80px]">
-                    <div className="col-span-2 sm:col-span-2">
-                      <p className="text-sm font-semibold">
-                        Heart rate <span className="font-normal text-muted">(optional)</span>
-                      </p>
-                      <p className="text-xs text-muted">Peak bpm right after the last series</p>
+                  <div>
+                    <p className="text-sm font-semibold">
+                      Heart rate <span className="font-normal text-muted">(optional)</span>
+                    </p>
+                    <p className="text-xs text-muted">{fromStrap ? "Lowest, average and peak from the chest strap (filled when you tapped Stop). Edit to correct." : "Peak bpm right after the last series. With the chest strap connected, Start and Stop fill lowest, average and peak."}</p>
+                    <div className={`mt-2 grid gap-2 ${fromStrap ? "grid-cols-3 sm:max-w-md" : "max-w-[10rem] grid-cols-1"}`}>
+                      {(
+                        [
+                          ["min", "Lowest", hrStat?.min ?? null, (v: number | null) => onHrStat?.("min", v)],
+                          ["avg", "Average", hrStat?.avg ?? null, (v: number | null) => onHrStat?.("avg", v)],
+                          ["max", "Peak", hr ?? null, onHr],
+                        ] as const
+                      ).filter(([k]) => fromStrap || k === "max").map(([k, label, val, set]) => (
+                        <label key={k} className="block">
+                          <span className="mb-1 block text-xs text-ink-2">
+                            {k === "max" && <span className="text-bad">♥ </span>}
+                            {label}
+                          </span>
+                          <span className="field flex items-center gap-1 px-2">
+                            <input
+                              type="number"
+                              inputMode="numeric"
+                              aria-label={`${item.code} ${label.toLowerCase()} heart rate`}
+                              disabled={readOnly}
+                              min={30}
+                              max={240}
+                              value={val ?? ""}
+                              placeholder="--"
+                              onChange={(e) => set(e.target.value === "" ? null : Math.min(240, Math.max(0, Number(e.target.value))))}
+                              className="num w-full bg-transparent py-2 text-sm outline-none"
+                            />
+                            <span className="text-xs text-muted">bpm</span>
+                          </span>
+                        </label>
+                      ))}
                     </div>
-                    <label className="field flex items-center gap-1 px-2">
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        aria-label={`${item.code} heart rate`}
-                        disabled={readOnly}
-                        min={40}
-                        max={240}
-                        value={hr ?? ""}
-                        placeholder="bpm"
-                        onChange={(e) => onHr(e.target.value === "" ? null : Math.min(240, Math.max(0, Number(e.target.value))))}
-                        className="num w-full bg-transparent py-2 text-sm outline-none"
-                      />
-                      <span className="text-xs text-muted">bpm</span>
-                    </label>
-                    <span aria-hidden className="text-center text-lg text-bad">♥</span>
                   </div>
                 )}
               </div>
