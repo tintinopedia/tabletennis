@@ -44,6 +44,7 @@ export function ChessTrainer() {
   return (
     <div className="space-y-6">
       <Toast text={toast} />
+      <ChessHrRecorder onDone={showToast} />
       <section className="card p-5">
         <div className="flex flex-wrap items-baseline gap-2">
           <h2 className="font-display flex-1 text-2xl font-bold uppercase">
@@ -96,8 +97,6 @@ export function ChessTrainer() {
           </p>
         )}
       </section>
-
-      <ChessHrRecorder onDone={showToast} />
 
       {pending.length > 1 && (
         <section className="card p-5">
