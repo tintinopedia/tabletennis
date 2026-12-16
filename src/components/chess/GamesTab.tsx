@@ -143,7 +143,11 @@ export function GamesTab({ games, cc, canEdit, onDone }: { games: ChessGame[]; c
                   <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${g.source === "Chess.com" ? "bg-[#0b8043]/25 text-[#a7e3bf]" : g.source === "Chess-results" ? "bg-table/20 text-[#8fbcf3]" : g.source === "CircleChess" ? "bg-[#7c3aed]/25 text-[#c4b5fd]" : "bg-card-3 text-ink-2"}`}>{g.source === "Manual" ? "By hand" : g.source}</span>
                   <span className="truncate text-xs text-muted">{[g.color, g.meta].filter(Boolean).join(" · ")}</span>
                 </p>
-                {hrOf.get(g.key) && <HrLine s={hrOf.get(g.key)!} />}
+                {hrOf.get(g.key) ? (
+                  <HrLine s={hrOf.get(g.key)!} />
+                ) : g.source === "Chess.com" ? (
+                  <p className="mt-1 text-xs text-muted">♥ {g.hrFrom ? "No heart rate recorded" : "Heart rate: game start time not available"}</p>
+                ) : null}
               </div>
               <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-center sm:gap-3">
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${g.result === "Win" ? "bg-good-soft text-good" : g.result === "Loss" ? "bg-bad-soft text-bad" : "bg-card-3 text-ink-2"}`}>{g.result}</span>

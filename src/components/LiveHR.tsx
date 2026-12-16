@@ -95,28 +95,30 @@ export function HrBar({ hr, hint = "Tap Start on a drill to record it." }: { hr:
     );
   const live = hr.status === "live";
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-critical/30 bg-card p-3">
-      <span className={`text-2xl text-brand ${live ? "animate-pulse" : ""}`} aria-hidden>
-        ♥
-      </span>
-      <div className="flex items-baseline gap-1">
-        <b className="num font-display text-4xl leading-none">{live && hr.bpm ? hr.bpm : "--"}</b>
-        <span className="text-sm text-muted">bpm</span>
+    <div className="mt-4 rounded-xl border border-critical/30 bg-card p-3">
+      <div className="flex items-center gap-3">
+        <span className={`text-2xl text-brand ${live ? "animate-pulse" : ""}`} aria-hidden>
+          ♥
+        </span>
+        <div className="flex flex-1 items-baseline gap-1">
+          <b className="num font-display text-4xl leading-none">{live && hr.bpm ? hr.bpm : "--"}</b>
+          <span className="text-sm text-muted">bpm</span>
+        </div>
+        {live ? (
+          <button onClick={hr.disconnect} className="btn btn-ghost shrink-0">
+            Disconnect
+          </button>
+        ) : (
+          <button onClick={hr.connect} disabled={hr.status === "connecting"} className="btn shrink-0 bg-brand text-white">
+            {hr.status === "connecting" ? "Connecting…" : "Connect HR strap"}
+          </button>
+        )}
       </div>
-      <p className="min-w-0 flex-1 text-xs text-muted">
+      <p className="mt-2 text-xs text-muted">
         {live
           ? `Live from ${hr.name}${hr.battery != null ? ` · battery ${hr.battery}%` : ""}. ${hint}`
           : hr.msg || "Wear the strap, wet the pads, close other apps using it, then tap Connect."}
       </p>
-      {live ? (
-        <button onClick={hr.disconnect} className="btn btn-ghost">
-          Disconnect
-        </button>
-      ) : (
-        <button onClick={hr.connect} disabled={hr.status === "connecting"} className="btn bg-brand text-white">
-          {hr.status === "connecting" ? "Connecting…" : "Connect HR strap"}
-        </button>
-      )}
     </div>
   );
 }

@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { HrBar, fmtDur, useHeartRate } from "@/components/LiveHR";
-import { put, saveError, subscribe } from "@/lib/store";
-import { fmtClock, type HrSession } from "@/lib/heartRate";
+import { put, saveError } from "@/lib/store";
+import { fmtClock } from "@/lib/heartRate";
 import { useWakeLock } from "@/lib/useWakeLock";
 
 const SAVE_EVERY = 30;
@@ -14,10 +14,8 @@ export function ChessHrRecorder({ onDone }: { onDone: (m: string) => void }) {
   const [rec, setRec] = useState<{ id: string; startedAt: number } | null>(null);
   const [secs, setSecs] = useState(0);
   const [avg, setAvg] = useState<number | null>(null);
-  const [recent, setRecent] = useState<HrSession[]>([]);
   const data = useRef<{ t: number[]; bpm: number[] }>({ t: [], bpm: [] });
   useWakeLock(!!rec);
-  useEffect(() => subscribe<HrSession>("hrSessions", (rows) => setRecent([...rows].sort((a, b) => b.startedAt - a.startedAt).slice(0, 5))), []);
 
   const save = async (r: { id: string; startedAt: number }, ended: number) => {
     const { t, bpm } = data.current;
@@ -65,7 +63,7 @@ export function ChessHrRecorder({ onDone }: { onDone: (m: string) => void }) {
   return (
     <section className="card p-5">
       <h2 className="font-display text-2xl font-bold uppercase">Heart rate while playing</h2>
-      <p className="text-sm text-muted">Connect the strap, press Start, then play on Chess.com or the Chessnut board. Press Stop when done. Each game played in between shows its heart rate on the Chess page.</p>
+      <p className="text-sm text-muted">Connect the strap, press Start, then play on Chess.com or the Chessnut board. Press Stop when done. Each game played in between shows its heart rate under Chess › Games.</p>
       <HrBar hr={hr} hint="Press Start recording before the first game." />
       {hr.supported && (
         <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -85,24 +83,6 @@ export function ChessHrRecorder({ onDone }: { onDone: (m: string) => void }) {
             </span>
           )}
           {!rec && hr.status !== "live" && <span className="text-xs text-muted">Connect the strap first.</span>}
-        </div>
-      )}
-      {recent.length > 0 && (
-        <div className="mt-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted">Recent recordings</p>
-          <ul className="mt-1 divide-y divide-line text-sm">
-            {recent.map((s) => {
-              const a = s.bpm.length ? Math.round(s.bpm.reduce((x, y) => x + y, 0) / s.bpm.length) : null;
-              return (
-                <li key={s.id} className="flex flex-wrap justify-between gap-2 py-1.5">
-                  <span>
-                    {new Date(s.startedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })} · {fmtClock(s.startedAt)} to {fmtClock(s.endedAt)}
-                  </span>
-                  <span className="num text-muted">{a ? `${a} bpm avg` : "no readings"}</span>
-                </li>
-              );
-            })}
-          </ul>
         </div>
       )}
     </section>

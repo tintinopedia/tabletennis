@@ -17,7 +17,7 @@ type Game = { url: string; end_time: number; pgn?: string; time_class: string; r
 type StatBlock = { last?: { rating: number }; best?: { rating: number; score?: number }; record?: { win: number; loss: number; draw: number }; highest?: { rating: number }; lowest?: { rating: number } };
 
 async function get<T>(url: string): Promise<T | null> {
-  const r = await fetch(url, { headers: HEADERS, next: { revalidate: 1800 } });
+  const r = await fetch(url, { headers: HEADERS, next: { revalidate: 300 } });
   if (r.status === 404 || r.status === 410) return null;
   if (!r.ok) throw new Error(`Chess.com answered ${r.status} for ${url.replace(API, "")}`);
   return (await r.json()) as T;
@@ -96,8 +96,9 @@ export async function GET(req: Request) {
         accN++;
       }
       // PGN header: [UTCDate "2026.12.15"] [UTCTime "10:20:30"] is when the game started
-      const d = g.pgn?.match(/\[UTCDate "(\d{4})\.(\d{2})\.(\d{2})"\]/);
-      const tm = g.pgn?.match(/\[UTCTime "(\d{2}):(\d{2}):(\d{2})"\]/);
+      // (older PGNs only have Date + StartTime, also in UTC)
+      const d = g.pgn?.match(/\[UTCDate "(\d{4})\.(\d{2})\.(\d{2})"\]/) ?? g.pgn?.match(/\[Date "(\d{4})\.(\d{2})\.(\d{2})"\]/);
+      const tm = g.pgn?.match(/\[UTCTime "(\d{2}):(\d{2}):(\d{2})"\]/) ?? g.pgn?.match(/\[StartTime "(\d{2}):(\d{2}):(\d{2})"\]/);
       const start = d && tm ? Date.UTC(+d[1], +d[2] - 1, +d[3], +tm[1], +tm[2], +tm[3]) : null;
       return {
         t: g.end_time * 1000,
@@ -137,7 +138,7 @@ export async function GET(req: Request) {
       },
       fetchedAt: Date.now(),
     };
-    return NextResponse.json(body, { headers: { "Cache-Control": "public, s-maxage=1800, stale-while-revalidate=3600" } });
+    return NextResponse.json(body, { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" } });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message || "Could not reach Chess.com." }, { status: 502 });
   }
